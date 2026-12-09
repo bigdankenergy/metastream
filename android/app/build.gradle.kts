@@ -18,7 +18,7 @@ android {
     namespace = "com.saeedkolivand.metastream"
 
     defaultConfig {
-        applicationId = "com.saeedkolivand.metastream"
+        applicationId = "com.bigdankenergy.metastream"
         // CI run number, so a crash report (and a tester) can say which APK it was.
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionCode = run
