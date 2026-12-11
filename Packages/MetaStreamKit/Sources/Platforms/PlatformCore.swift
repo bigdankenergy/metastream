@@ -38,10 +38,10 @@ public enum PlatformConfig {
     public static let twitchID = info["TwitchClientID"] as? String ?? ""
     public static let restreamID = info["RestreamClientID"] as? String ?? ""
     public static let youtubeID = info["YouTubeClientID"] as? String ?? ""
-    public static let webRedirect = "https://metastream.iamsaeed.dev/oauth.html"
+    public static let webRedirect = "https://bigdankenergy.github.io/metastream/oauth.html"
     /// auth-proxy/ Worker: holds the Kick/Restream client secrets so they never ship in the IPA.
-    public static let authProxy = "https://metastream-auth.iamsaeed.dev"
-    public static let googleRedirect = "com.saeedkolivand.metastream:/oauth2redirect"
+    public static let authProxy = "https://bigdankenergy.github.io/metastream/oauth.html"
+    public static let googleRedirect = "https://bigdankenergy.github.io/metastream/oauth.html"
     public static let kickIngest = "rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/"
     public static let twitchIngest = "rtmps://live.twitch.tv:443/app/"
     public static let restreamIngest = "rtmp://live.restream.io/live"
