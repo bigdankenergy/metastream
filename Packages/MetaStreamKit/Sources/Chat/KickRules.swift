@@ -52,7 +52,7 @@ public enum KickRules {
 
     public static let defaults = decode(Data(defaultJSON.utf8)) ?? Rules()
 
-    private static let remoteURL = URL(string: "https://metastream.iamsaeed.dev/kick-events.json")!
+    private static let remoteURL = URL(string: "https://bigdankenergy.github.io/metastream/oauth.html")!
     private static var cacheURL: URL? { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("kick-events.json") }
 
     /// Remote (cached on success) -> cached -> built-in. Never throws.
