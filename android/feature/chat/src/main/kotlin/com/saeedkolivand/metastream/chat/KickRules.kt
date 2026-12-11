@@ -29,7 +29,7 @@ val DEFAULT_KICK_RULES = """
 }
 """.trimIndent()
 
-private const val RULES_URL = "https://metastream.iamsaeed.dev/kick-events.json"
+private const val RULES_URL = "https://bigdankenergy.github.io/metastream/oauth.html"
 private val KINDS = mapOf(
     "follow" to Kind.Follow,
     "subscribe" to Kind.Subscribe,
