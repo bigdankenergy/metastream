@@ -5,7 +5,13 @@ val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
 }
+android {
+    // ... your existing namespace, compileSdk, defaultConfig, etc.
 
+    buildFeatures {
+        buildConfig = true
+    }
+}
 android {
     defaultConfig {
         // Expose a secret to your Kotlin/Java code via BuildConfig
