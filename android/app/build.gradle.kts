@@ -1,4 +1,17 @@
-plugins {
+import java.util.Properties
+
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+
+android {
+    defaultConfig {
+        // Expose a secret to your Kotlin/Java code via BuildConfig
+        buildConfigField("String", "API_KEY", "\"${localProperties.getProperty("API_KEY", "")}\"")
+    }
+}plugins {
     id("metastream.android.application")
     id("io.sentry.android.gradle")
 }
