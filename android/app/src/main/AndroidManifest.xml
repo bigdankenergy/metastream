@@ -85,12 +85,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="metastream" />
             </intent-filter>
-            <!-- Google (YouTube) sign-in redirect: com.saeedkolivand.metastream:/oauth2redirect. Scheme only: path matching needs a host. -->
+            <!-- Google (YouTube) sign-in redirect: reversed OAuth client ID scheme. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="com.saeedkolivand.metastream" />
+                <data android:scheme="${google_redirect_scheme}" />
             </intent-filter>
         </activity>
 

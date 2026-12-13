@@ -15,9 +15,8 @@ import org.json.JSONObject
 class ChatPage(val items: List<JSONObject>, val nextPageToken: String?, val pollingIntervalMillis: Int)
 
 /**
- * YouTube Google OAuth (PKCE, no secret, custom-scheme redirect), broadcast discovery, metadata apply and live-chat
- * send/poll. Port of iOS YouTubeService. It reuses the iOS Google client: that client type only validates the
- * redirect URI (bundle-id scheme), and MainActivity registers the same scheme, so no extra Google console setup is needed.
+ * YouTube Google OAuth (PKCE, no secret, reversed-client-ID redirect), broadcast discovery, metadata apply and live-chat
+ * send/poll. Port of iOS YouTubeService, using the iOS OAuth client's registered redirect scheme.
  */
 object YouTube : Account("YouTube", "yt") {
     override val origin = "youtube"

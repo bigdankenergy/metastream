@@ -48,6 +48,14 @@ android {
         manifestPlaceholders["mwdat_client_token"] = localProperty("mwdat_client_token")
         // Empty disables Sentry: keeps forks' crashes out of our project.
         manifestPlaceholders["sentry_dsn"] = credential("SENTRY_DSN")
+        // Match the reversed client-ID scheme used by PlatformConfig.GOOGLE_REDIRECT.
+        val youtubeClientId = credential("YOUTUBE_CLIENT_ID")
+        val googleClientIdPrefix = youtubeClientId
+            .takeIf { it.endsWith(".apps.googleusercontent.com") }
+            ?.removeSuffix(".apps.googleusercontent.com")
+            ?.takeIf { it.isNotBlank() }
+        manifestPlaceholders["google_redirect_scheme"] =
+            googleClientIdPrefix?.let { "com.googleusercontent.apps.$it" } ?: "metastream-google-disabled"
     }
 
     // One APK per ABI: arm64 for modern phones, armeabi-v7a for 32-bit ones, x86_64 for the emulator.

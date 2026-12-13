@@ -37,7 +37,8 @@ One app per platform serves both builds.
 | Kick | kick.com → Settings → Developer (2FA required) | Redirect `https://<your-redirect-host>/oauth.html`, all scopes |
 | Twitch | <https://dev.twitch.tv/console> | Redirect `http://localhost`, client type **Public** (device-code login, no secret) |
 | Restream | <https://developers.restream.io/apps> | Redirect `https://<your-redirect-host>/oauth.html`, all permissions |
-| YouTube | <https://console.cloud.google.com> | Enable *YouTube Data API v3*; OAuth consent screen (Testing, add yourself as test user); OAuth client of type **iOS** with your bundle ID (both apps sign in through its reversed-client-ID scheme) |
+| Spotify | <https://developer.spotify.com/dashboard> | Add the exact redirect URI `https://bigdankenergy.github.io/metastream/oauth.html` to the app's Redirect URIs and save; authorization and token exchange both use this URI |
+| YouTube | <https://console.cloud.google.com> | Enable *YouTube Data API v3*; OAuth consent screen (Testing, add yourself as test user); OAuth client of type **iOS** with your bundle ID (Android redirects to `com.googleusercontent.apps.<client-id-prefix>:/oauth2redirect`, using the client's reversed-ID scheme) |
 
 ### 3. Redirect page
 
@@ -70,7 +71,7 @@ and on Android the glasses stay off until you turn them on in Settings.
 | `P12_BASE64`, `P12_PASSWORD` | `base64 -w0 cert.p12`, and its export password (iOS step 1) | iOS |
 | `PROVISIONING_PROFILE_BASE64` | `base64 -w0 profile.mobileprovision` (iOS step 1) | iOS |
 
-The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`) and point `PlatformConfig.authProxy` (iOS) / `AUTH_PROXY` (Android) at it.
+The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`). The app configurations point to `https://metastream-auth.iamsaeed.dev`; update `PlatformConfig.authProxy` (iOS) / `AUTH_PROXY` (Android) if you deploy the Worker elsewhere.
 
 Put the `IPA_PASSWORD` value in `signing/ipa-password.txt` too (gitignored); the install commands below read it.
 Install the tools once (on Windows, run these in Git Bash, which ships `openssl`):

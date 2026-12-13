@@ -1,12 +1,19 @@
 <!doctype html><meta charset="utf-8"><title>MetaStream login</title>
-<p style="font-family:system-ui;text-align:center;margin-top:20vh">Returning to MetaStream…<br><a id="a" href="#">Tap here if nothing happens</a></p>
+<p id="message" style="font-family:system-ui;text-align:center;margin:20vh 1rem 1rem">Returning to MetaStream…</p>
+<p style="font-family:system-ui;text-align:center"><a id="a" href="#">Open MetaStream</a></p>
 <script>
-  // Kick requires an https redirect; this page just hands the code back to the app's URL scheme.
-  var target = "metastream://oauth/kick" + location.search;
-  // Android: name the package so only MetaStream can receive the code. Any app can claim the metastream:// scheme,
-  // and Restream has no PKCE, so an intercepted code plus the APK's client secret would be a stolen login.
-  if (/Android/i.test(navigator.userAgent))
-    target = "intent://oauth/kick" + location.search + "#Intent;scheme=metastream;package=com.saeedkolivand.metastream;end";
+  // Kick and Restream require an https redirect; this page hands their code back to the app's URL scheme.
+  var target = "metastream://oauth" + location.search;
+  // Android: name the application ID so only MetaStream can receive the code. Any app can claim the metastream:// scheme,
+  // and Restream has no PKCE, so an intercepted code would be a stolen login. Browsers block launching intent:// from
+  // page load; require a user tap instead.
+  var android = /Android/i.test(navigator.userAgent);
+  if (android)
+    target = "intent://oauth" + location.search + "#Intent;scheme=metastream;package=com.bigdankenergy.metastream;end";
   document.getElementById("a").href = target;
-  location.replace(target);
+  if (android) {
+    document.getElementById("message").textContent = "Sign-in complete. Tap “Open MetaStream” to finish connecting your account.";
+  } else {
+    location.replace(target);
+  }
 </script>

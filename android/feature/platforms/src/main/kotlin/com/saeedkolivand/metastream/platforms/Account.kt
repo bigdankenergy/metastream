@@ -18,13 +18,22 @@ import org.json.JSONObject
 
 data class Category(val id: String, val name: String)
 
-/** Client IDs (BuildConfig, from local.properties or CI env), the web redirect and the ingest URLs in one place. */
+/** Client IDs (BuildConfig, from local.properties or CI env), OAuth redirects and ingest URLs in one place. */
 object PlatformConfig {
     const val WEB_REDIRECT = "https://bigdankenergy.github.io/metastream/oauth.html"
 
     /** auth-proxy/ Worker: holds the Kick/Restream client secrets so they never ship in the APK. */
-    const val AUTH_PROXY = "https://bigdankenergy.github.io/metastream/oauth.html"
-    const val GOOGLE_REDIRECT = "https://bigdankenergy.github.io/metastream/oauth.html"
+    const val AUTH_PROXY = "https://metastream-auth.iamsaeed.dev"
+
+    /** Google's iOS client redirects through its reversed client-ID scheme, not the web redirect page. */
+    val GOOGLE_SCHEME: String =
+        BuildConfig.YOUTUBE_CLIENT_ID
+            .takeIf { it.endsWith(".apps.googleusercontent.com") }
+            ?.removeSuffix(".apps.googleusercontent.com")
+            ?.takeIf(String::isNotBlank)
+            ?.let { "com.googleusercontent.apps.$it" }
+            .orEmpty()
+    val GOOGLE_REDIRECT: String = "$GOOGLE_SCHEME:/oauth2redirect"
     const val KICK_INGEST = "rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/"
     const val TWITCH_INGEST = "rtmps://live.twitch.tv:443/app/"
     const val RESTREAM_INGEST = "rtmp://live.restream.io/live"

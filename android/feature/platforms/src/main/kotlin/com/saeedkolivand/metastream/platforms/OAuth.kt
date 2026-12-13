@@ -14,7 +14,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * A redirect is accepted only if its `state` matches a flow we started, and only once.
  */
 object OAuth {
-    const val GOOGLE_SCHEME = "com.saeedkolivand.metastream"
     private const val TIMEOUT_MS = 10 * 60_000L
     private val pending = ConcurrentHashMap<String, CompletableDeferred<String?>>()
 
@@ -43,7 +42,13 @@ object OAuth {
     /** MainActivity entry point. True when [uri] was an OAuth redirect (valid or not), so callers don't treat it as anything else. */
     fun handle(uri: Uri?): Boolean {
         uri ?: return false
-        val ours = (uri.scheme == "metastream" && uri.host == "oauth") || (uri.scheme == GOOGLE_SCHEME && uri.path == "/oauth2redirect")
+        val ours =
+            (uri.scheme == "metastream" && uri.host == "oauth") ||
+                (
+                    PlatformConfig.GOOGLE_SCHEME.isNotEmpty() &&
+                        uri.scheme == PlatformConfig.GOOGLE_SCHEME &&
+                        uri.path == "/oauth2redirect"
+                    )
         if (!ours) return false
         val code = if (uri.getQueryParameter("error") == null) uri.getQueryParameter("code") else null
         deliver(uri.getQueryParameter("state"), code)
