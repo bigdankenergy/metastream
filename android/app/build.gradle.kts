@@ -17,7 +17,7 @@ android {
         // Expose a secret to your Kotlin/Java code via BuildConfig
         buildConfigField("String", "API_KEY", "\"${localProperties.getProperty("API_KEY", "")}\"")
     }
-}plugins {
+} plugins {
     id("metastream.android.application")
     id("io.sentry.android.gradle")
 }
