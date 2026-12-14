@@ -27,7 +27,10 @@ struct GoLiveControlsView: View {
 
     var body: some View {
         controls.padding(.bottom, 12)
-            .sheet(isPresented: $showInfo) { StreamInfoSheet { streamer.goLiveFromSettings() }.environment(platforms) }
+            .sheet(isPresented: $showInfo) {
+                StreamInfoSheet { streamer.goLiveFromSettings(overlaysSelected: streamer.compositor?.hasScene == true) }
+                    .environment(platforms)
+            }
     }
 
     private var controls: some View {
@@ -77,7 +80,7 @@ struct GoLiveControlsView: View {
                 } else {
                     // Own relay only (no Kick/Twitch account): nothing to edit, so skip the sheet.
                     if askStreamInfo, platforms.kickConnected || platforms.twitchConnected { showInfo = true }
-                    else { streamer.goLiveFromSettings() }
+                    else { streamer.goLiveFromSettings(overlaysSelected: streamer.compositor?.hasScene == true) }
                 }
             } label: {
                 ZStack {

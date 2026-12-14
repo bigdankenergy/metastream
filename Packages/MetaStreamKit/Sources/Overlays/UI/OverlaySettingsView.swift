@@ -24,7 +24,7 @@ public struct OverlaySettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !streamer.overlaysUsable {
-                    Text("Overlays are off for glasses HEVC passthrough. Use the phone camera, or the H.264 codec.")
+                    Text("Overlays are off for glasses HEVC passthrough. With a scene selected, starting a glasses stream automatically uses H.264 so overlays can appear.")
                         .font(.footnote).foregroundStyle(.orange)
                 }
                 noneRow

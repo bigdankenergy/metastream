@@ -278,7 +278,7 @@ public final class ObsServer {
         }
         func startStream() -> Res {
             if s.live { return (500, "Stream is already running", [:]) }
-            s.goLiveFromSettings(); return ok()
+            s.goLiveFromSettings(overlaysSelected: s.compositor?.hasScene == true); return ok()
         }
         func stopStream() -> Res {
             if !s.live { return (501, "Stream is not running", [:]) }
