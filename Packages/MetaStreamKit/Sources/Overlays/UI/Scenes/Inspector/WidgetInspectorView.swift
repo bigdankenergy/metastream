@@ -176,12 +176,20 @@ public struct WidgetInspectorView: View {
             TextField("Text", text: str("text"), axis: .vertical)
             Menu("Insert live value") {
                 ForEach(WidgetVariables.tokens, id: \.token) { t in
-                    Button(t.label) { layer.data["text"] = (layer.data["text"] ?? "") + t.token }
+                    Button {
+                        layer.data["text"] = (layer.data["text"] ?? "") + t.token
+                    } label: {
+                        Text(t.label).foregroundStyle(.primary)
+                    }
                 }
             }
             Menu("Icon") {
                 ForEach(TextRuns.palette, id: \.self) { name in
-                    Button { layer.data["text"] = (layer.data["text"] ?? "") + "{i:\(name)}" } label: { Label(name, systemImage: name) }
+                    Button {
+                        layer.data["text"] = (layer.data["text"] ?? "") + "{i:\(name)}"
+                    } label: {
+                        Label(name, systemImage: name).foregroundStyle(.primary)
+                    }
                 }
             }
             Toggle("Rotate lines", isOn: flag("rotate"))
