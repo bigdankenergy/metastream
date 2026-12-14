@@ -3,7 +3,7 @@ name: build-ipa
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "README.md", "android/**"]   # site/docs changes don't need an app build
+    paths-ignore: ["docs/**", "README.md", "android/**", ".github/workflows/build-apk.yml"]   # site/docs and Android-only changes don't need an iOS build
   workflow_dispatch:
 
 concurrency:

@@ -32,7 +32,14 @@ class Shape(
             listOf("message"),
             listOf("created_at")
         )
-        val streamelements = Shape(listOf("id"), listOf("amount"), listOf("currency"), listOf("name"), listOf("message"), listOf("created_at"))
+        val streamelements = Shape(
+            listOf("id"),
+            listOf("amount"),
+            listOf("currency"),
+            listOf("name"),
+            listOf("message"),
+            listOf("created_at")
+        )
         val donofa = streamelements
         val reymit = Shape(
             listOf("id", "_id", "donate_id"),
