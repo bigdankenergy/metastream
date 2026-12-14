@@ -30,11 +30,17 @@ enum class Site(val title: String, val keyLabel: String, val help: String) {
         "Webhook verification token",
         "Set the Ko-fi webhook URL to https://metastream.kevwebtech.workers.dev/donations/kofi. Save Ko-fi's verification token here and as KOFI_WEBHOOK_TOKEN on the Worker."
     ),
+    CashApp("Cash App", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/cashapp with this token."),
+    PayPal("PayPal", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/paypal with this token."),
     StreamElements(
         "StreamElements",
         "JWT token",
         "Dashboard › your profile › Account › Channels › Show secrets (it resets about every two weeks)."
     ),
+    Zelle("Zelle", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/zelle with this token."),
+    Donofa("Donofa", "API key", "Find it in your Donofa panel under API settings."),
+    Reymit("Reymit", "API token", "Find it in Reymit under Settings › Miscellaneous (متفرقه)."),
+    Donito("Donito", "Overlay link", "Donito › Overlays: copy any overlay's link.");
 
     val id get() = name.lowercase()
 
