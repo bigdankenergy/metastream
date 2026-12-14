@@ -1,6 +1,5 @@
-// Donation sites (CONTEXT.md: Donation source, Missed donation; adr/0006): Donofa (live WebSocket + history), Reymit and
-// StreamElements (polled). A donation is recorded in the goal BEFORE it is announced, so one reported twice is announced
-// once; ones found in a site's history at launch/reconnect are recorded as missed and never announced.
+// Cash App, PayPal and Zelle donations arrive through the authenticated Cloudflare webhook; StreamElements uses its API/socket.
+// A donation is recorded in the goal BEFORE it is announced, so one reported twice is announced once.
 import Chat
 import CoreLogging
 import CoreModel
@@ -21,6 +20,7 @@ private struct Parsed {
 /// Which JSON keys carry which field, first non-empty one wins (the sites' response shapes are partly undocumented).
 private struct Shape: Sendable {
     var id: [String], amount: [String], currency: [String], name: [String], message: [String], date: [String]
+    static let webhook = Shape(id: ["id"], amount: ["amount"], currency: ["currency"], name: ["name"], message: ["message"], date: ["created_at"])
     static let donofa = Shape(id: ["id"], amount: ["amount"], currency: ["currency"], name: ["name"], message: ["message"], date: ["created_at"])
     static let reymit = Shape(id: ["id", "_id", "donate_id"], amount: ["amount", "price", "value"], currency: ["currency", "type"],
                               name: ["name", "donator", "donor_name", "user"], message: ["message", "text", "description"],
@@ -32,9 +32,15 @@ public final class DonationHub {
     public static let shared = DonationHub()
 
     public enum Site: String, CaseIterable, Sendable {
-        case donofa, reymit, streamelements, donito
+        case cashapp, paypal, streamelements, zelle, donofa, reymit, donito
+
+        public static var allCases: [Site] { [.cashapp, .paypal, .streamelements, .zelle] }
+
         public var title: String {
             switch self {
+            case .cashapp: return "Cash App"
+            case .paypal: return "PayPal"
+            case .zelle: return "Zelle"
             case .donito: return "Donito"
             case .donofa: return "Donofa"
             case .reymit: return "Reymit"
@@ -43,6 +49,7 @@ public final class DonationHub {
         }
         public var keyLabel: String {
             switch self {
+            case .cashapp, .paypal, .zelle: return "Webhook token"
             case .donito: return "Overlay link"
             case .donofa: return "API key"
             case .reymit: return "API token"
@@ -51,6 +58,9 @@ public final class DonationHub {
         }
         public var help: String {
             switch self {
+            case .cashapp: return "POST normalized events to https://metastream.kevwebtech.workers.dev/donations/cashapp using the matching Bearer token."
+            case .paypal: return "POST normalized events to https://metastream.kevwebtech.workers.dev/donations/paypal using the matching Bearer token."
+            case .zelle: return "POST normalized events to https://metastream.kevwebtech.workers.dev/donations/zelle using the matching Bearer token."
             case .donito: return "Donito › Overlays: copy any overlay's link."
             case .donofa: return "Find it in your Donofa panel under API settings."
             case .reymit: return "Find it in Reymit under Settings › Miscellaneous (متفرقه)."
@@ -132,6 +142,8 @@ public final class DonationHub {
         guard chat != nil else { return }
         setStatus(site, "Connecting…")
         switch site {
+        case .cashapp, .paypal, .zelle:
+            tasks[site] = Task { [weak self] in await self?.pollWebhook(site, token: k) }
         case .donito:
             liveTasks[site] = Task { [weak self] in await self?.runDonito(k) }
         case .donofa:
@@ -738,6 +750,70 @@ public final class DonationHub {
 
     // MARK: polling (Reymit, StreamElements)
 
+    private static let donationWebhook = "https://metastream.kevwebtech.workers.dev"
+
+    /// Poll the authenticated Worker feed; its cursor makes events durable across app restarts.
+    private func pollWebhook(_ site: Site, token: String) async {
+        let cursorKey = "donationCursor." + site.rawValue
+        let initializedKey = cursorKey + ".initialized"
+        var cursor = UserDefaults.standard.string(forKey: cursorKey) ?? "0"
+        var catchingUp = !UserDefaults.standard.bool(forKey: initializedKey)
+        while !Task.isCancelled {
+            guard var components = URLComponents(string: Self.donationWebhook + "/donations/" + site.rawValue) else {
+                set(site, "Invalid webhook URL")
+                return
+            }
+            components.queryItems = [URLQueryItem(name: "after", value: cursor)]
+            guard let url = components.url else {
+                set(site, "Invalid webhook URL")
+                return
+            }
+            var request = URLRequest(url: url, timeoutInterval: 15)
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let response = response as? HTTPURLResponse else {
+                    set(site, "Can't reach \(site.title)")
+                    try? await Task.sleep(for: .seconds(10))
+                    continue
+                }
+                if response.statusCode == 401 {
+                    set(site, Self.rejectedText)
+                    return
+                }
+                guard (200..<300).contains(response.statusCode),
+                      let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    set(site, "Can't reach \(site.title)")
+                    try? await Task.sleep(for: .seconds(10))
+                    continue
+                }
+                let raws = root["items"] as? [[String: Any]] ?? []
+                let items = raws.compactMap { Self.parse($0, .webhook) }
+                let next = Self.text(root["next_cursor"])
+                if !next.isEmpty {
+                    cursor = next
+                    UserDefaults.standard.set(next, forKey: cursorKey)
+                }
+                let added = ingest(site, items, live: !catchingUp)
+                if raws.count < 100 {
+                    catchingUp = false
+                    UserDefaults.standard.set(true, forKey: initializedKey)
+                }
+                if added > 0 { applog("goal", "\(site.rawValue) webhook: \(items.count) events, \(added) new") }
+                set(site, connectedText(site))
+                if raws.count >= 100 { continue }
+                try? await Task.sleep(for: .seconds(10))
+            } catch is CancellationError {
+                return
+            } catch {
+                set(site, "Can't reach \(site.title)")
+                applog("goal", "\(site.rawValue) webhook request failed: \(error.localizedDescription)", error: true)
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
+    }
+
     /// The first successful poll is catch-up (unknown ids are missed); later polls are live. A rejected key ends the loop.
     private func poll(_ site: Site, every seconds: Int, fetch: () async -> (Outcome, [Parsed])) async {
         var first = true
@@ -867,7 +943,7 @@ public final class DonationHub {
     private static func items(_ j: Any?) -> [[String: Any]] {
         if let a = j as? [[String: Any]] { return a }
         guard let d = j as? [String: Any] else { return [] }
-        for k in ["data", "donates", "result", "docs"] {
+        for k in ["items", "data", "donates", "result", "docs"] {
             let r = items(d[k])
             if !r.isEmpty { return r }
         }

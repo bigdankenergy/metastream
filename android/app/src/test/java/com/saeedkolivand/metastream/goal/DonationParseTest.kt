@@ -9,6 +9,22 @@ import org.junit.Test
 
 class DonationParseTest {
     @Test
+    fun parsesWebhookFeedEvents() {
+        val root = JSONObject(
+            """{"items":[{"id":"e1","amount":"12.34","currency":"USD","name":"Donor","message":"Thanks","created_at":"2026-12-13T21:00:00Z"}],"next_cursor":"7"}"""
+        )
+        val events = DonationParse.items(root).mapNotNull { DonationParse.parse(it, Shape.webhook) }
+
+        assertEquals(1, events.size)
+        assertEquals("e1", events.single().id)
+        assertEquals(Money(BigDecimal("12.34"), "USD"), events.single().money)
+        assertEquals("Donor", events.single().name)
+        assertEquals("Thanks", events.single().message)
+        assertEquals(Parsed.State.Paid, events.single().state)
+        assertEquals("7", root.optString("next_cursor"))
+    }
+
+    @Test
     fun parsesSiteShapes() {
         val r = DonationParse.parse(
             JSONObject("""{"_id":"a1","price":"1,500,000","type":"toman","donator":"Ali","text":"hi","status":"paid"}"""),

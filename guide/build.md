@@ -71,7 +71,38 @@ and on Android the glasses stay off until you turn them on in Settings.
 | `P12_BASE64`, `P12_PASSWORD` | `base64 -w0 cert.p12`, and its export password (iOS step 1) | iOS |
 | `PROVISIONING_PROFILE_BASE64` | `base64 -w0 profile.mobileprovision` (iOS step 1) | iOS |
 
-The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`). The app configurations point to `https://metastream-auth.iamsaeed.dev`; update `PlatformConfig.authProxy` (iOS) / `AUTH_PROXY` (Android) if you deploy the Worker elsewhere.
+The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`). The app configurations point to `https://metastream.kevwebtech.workers.dev`; update `PlatformConfig.authProxy` (iOS) / `AUTH_PROXY` (Android) if you deploy the Worker elsewhere.
+If you change that host, also update the donation webhook base URL in both platform `DonationHub` implementations and the endpoint help shown in donation-source settings.
+
+### Donation webhook setup
+
+Cash App, PayPal and Zelle donations use the same authenticated Cloudflare Worker. The Worker does **not** receive
+provider notifications automatically: connect each provider to a webhook-capable sender/forwarder that can send the
+normalized payload below with a Bearer token. Configure the sender to report completed/paid events only.
+
+1. In `auth-proxy/`, create a D1 database named `metastream-donations` with `npx wrangler d1 create metastream-donations`.
+   Copy its database ID into `d1_databases[0].database_id` in `wrangler.jsonc`.
+2. Apply the schema and deploy: `npx wrangler d1 migrations apply metastream-donations --remote`, then `npx wrangler deploy`.
+3. Set three different long random Worker secrets by running `npx wrangler secret put CASHAPP_WEBHOOK_TOKEN`,
+   `npx wrangler secret put PAYPAL_WEBHOOK_TOKEN`, and `npx wrangler secret put ZELLE_WEBHOOK_TOKEN` from `auth-proxy/`.
+   For each source, use that same token in its app settings and its event sender. Keep the token private.
+4. Configure each sender to POST JSON to the matching endpoint with `Authorization: Bearer <source-token>`:
+
+   | Source | Endpoint |
+   |---|---|
+   | Cash App | `https://metastream.kevwebtech.workers.dev/donations/cashapp` |
+   | PayPal | `https://metastream.kevwebtech.workers.dev/donations/paypal` |
+   | Zelle | `https://metastream.kevwebtech.workers.dev/donations/zelle` |
+
+   The normalized body requires a unique event `id`, a positive decimal `amount`, a three-letter `currency`, and an
+   ISO-8601 `created_at`; `name` and `message` are optional:
+
+   ```json
+   {"id":"provider-event-123","amount":"12.34","currency":"USD","name":"Donor","message":"Thanks!","created_at":"2026-12-13T21:00:00Z"}
+   ```
+
+Duplicate event IDs per source are accepted idempotently. Donation history is retained for 90 days. On first
+connection, apps import existing events without alerts; subsequent new events count toward the goal and are announced.
 
 Put the `IPA_PASSWORD` value in `signing/ipa-password.txt` too (gitignored); the install commands below read it.
 Install the tools once (on Windows, run these in Git Bash, which ships `openssl`):
@@ -164,4 +195,6 @@ cd android
 - Build artifacts are encrypted because anyone with a GitHub account can download public-repo artifacts, and both
   the IPA and the APK embed OAuth client secrets. Development-signed IPAs only install on the UDIDs in the profile;
   APKs install anywhere, so keep the decrypted file to yourself.
-- Platform tokens stay on the device: the iOS Keychain and Android's encrypted storage. There is no server.
+- Streaming-platform tokens stay on the device: the iOS Keychain and Android's encrypted storage. Donation webhook
+  tokens are also stored in app-secure storage, but must be shared with Cloudflare as Worker secrets and with the
+  configured event sender. Normalized donation events are stored in the Worker's D1 database for up to 90 days.

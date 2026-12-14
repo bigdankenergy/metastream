@@ -24,6 +24,14 @@ class Shape(
     val date: List<String>
 ) {
     companion object {
+        val webhook = Shape(
+            listOf("id"),
+            listOf("amount"),
+            listOf("currency"),
+            listOf("name"),
+            listOf("message"),
+            listOf("created_at")
+        )
         val donofa = Shape(listOf("id"), listOf("amount"), listOf("currency"), listOf("name"), listOf("message"), listOf("created_at"))
         val reymit = Shape(
             listOf("id", "_id", "donate_id"),
@@ -55,7 +63,7 @@ object DonationParse {
     fun items(j: Any?): List<JSONObject> {
         if (j is JSONArray) return (0 until j.length()).mapNotNull { j.optJSONObject(it) }
         if (j !is JSONObject) return emptyList()
-        for (k in listOf("data", "donates", "result", "docs")) items(j.opt(k)).takeIf { it.isNotEmpty() }?.let { return it }
+        for (k in listOf("items", "data", "donates", "result", "docs")) items(j.opt(k)).takeIf { it.isNotEmpty() }?.let { return it }
         return emptyList()
     }
 

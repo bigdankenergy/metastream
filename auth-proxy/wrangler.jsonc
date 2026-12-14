@@ -1,11 +1,20 @@
-// Deploy: npx wrangler deploy (from this folder). Secrets, once each:
+// Deploy: npx wrangler deploy (from this folder). Set OAuth and donation tokens with `wrangler secret put`:
 //   npx wrangler secret put KICK_CLIENT_ID / KICK_CLIENT_SECRET / RESTREAM_CLIENT_ID / RESTREAM_CLIENT_SECRET
+//   npx wrangler secret put CASHAPP_WEBHOOK_TOKEN / PAYPAL_WEBHOOK_TOKEN / ZELLE_WEBHOOK_TOKEN
 {
-  "name": "metastream-auth",
+  "name": "metastream",
   "main": "index.js",
   "compatibility_date": "2026-10-01",
-  // One level under iamsaeed.dev so Universal SSL covers it. Apps: PlatformConfig.authProxy / AUTH_PROXY.
-  "routes": [{ "pattern": "metastream-auth.iamsaeed.dev", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DONATIONS",
+      "database_name": "metastream-donations",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["0 * * * *"] },
+  "workers_dev": true,
   // Per client IP, per Cloudflare location. An app only hits this on sign-in and token refresh.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "4401", "simple": { "limit": 10, "period": 60 } }]
 }

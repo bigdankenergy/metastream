@@ -25,16 +25,23 @@ import okhttp3.WebSocketListener
 import org.json.JSONArray
 
 enum class Site(val title: String, val keyLabel: String, val help: String) {
-    Donofa("Donofa", "API key", "Find it in your Donofa panel under API settings."),
-    Reymit("Reymit", "API token", "Find it in Reymit under Settings › Miscellaneous (متفرقه)."),
+    CashApp("Cash App", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/cashapp with this token."),
+    PayPal("PayPal", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/paypal with this token."),
     StreamElements(
         "StreamElements",
         "JWT token",
         "Dashboard › your profile › Account › Channels › Show secrets (it resets about every two weeks)."
     ),
+    Zelle("Zelle", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/zelle with this token."),
+    Donofa("Donofa", "API key", "Find it in your Donofa panel under API settings."),
+    Reymit("Reymit", "API token", "Find it in Reymit under Settings › Miscellaneous (متفرقه)."),
     Donito("Donito", "Overlay link", "Donito › Overlays: copy any overlay's link.");
 
     val id get() = name.lowercase()
+
+    companion object {
+        val sources = listOf(CashApp, PayPal, StreamElements, Zelle)
+    }
 }
 
 enum class Outcome { Ok, Rejected, Unreachable }
@@ -65,12 +72,13 @@ class Ws(request: Request) {
 }
 
 /**
- * Donation sites (iOS DonationHub, adr/0006): Donofa (socket + history), Reymit and StreamElements (polled, SE also live),
- * Donito (socket). A donation is recorded in the goal BEFORE it is announced, so one reported twice is announced once;
- * ones found in a site's history are recorded as missed and never announced. Main thread; HTTP on IO.
+ * Donation sources: Cash App, PayPal and Zelle via the authenticated Cloudflare webhook; StreamElements via its API/socket.
+ * A donation is recorded in the goal BEFORE it is announced, so one reported twice is announced once. Main thread; HTTP on IO.
  */
 object DonationHub {
-    val status = mutableStateMapOf<Site, String>().apply { Site.entries.forEach { put(it, "Not set up") } }
+    private const val DONATION_WEBHOOK_URL = "https://metastream.kevwebtech.workers.dev"
+
+    val status = mutableStateMapOf<Site, String>().apply { Site.sources.forEach { put(it, "Not set up") } }
     const val REJECTED = "Key rejected — paste a new one"
     val backoff = listOf(2L, 5L, 10L, 30L)
     lateinit var scope: CoroutineScope
@@ -107,7 +115,7 @@ object DonationHub {
 
     fun start(scope: CoroutineScope) {
         this.scope = scope
-        Site.entries.forEach(::run)
+        Site.sources.forEach(::run)
     }
 
     /** (Re)starts one site; "Not set up" without a key. */
@@ -118,6 +126,7 @@ object DonationHub {
         if (k.isEmpty() && overlay.isEmpty()) return setStatus(site, "Not set up")
         setStatus(site, "Connecting…")
         jobs[site] = when (site) {
+            Site.CashApp, Site.PayPal, Site.Zelle -> listOf(scope.launch { pollWebhook(site, k) })
             Site.Donito -> listOf(scope.launch { runDonito(k) })
             Site.Donofa -> listOf(scope.launch { runDonofa(k) })
             Site.Reymit -> listOfNotNull(
@@ -136,6 +145,41 @@ object DonationHub {
                 }
             ).also { if (k.isEmpty()) setStatus(site, "No API token (overlay only)") }
             Site.StreamElements -> listOf(scope.launch { runStreamElements(k) }, scope.launch { pollStreamElements(k) })
+        }
+    }
+
+    private suspend fun pollWebhook(site: Site, token: String) {
+        val cursorKey = "donationCursor.${site.id}"
+        val initializedKey = "$cursorKey.initialized"
+        var cursor = Prefs.string(cursorKey, "0")
+        var catchingUp = Prefs.string(initializedKey, "false") != "true"
+        while (true) {
+            val (outcome, response) = get(
+                "$DONATION_WEBHOOK_URL/donations/${site.id}?after=$cursor",
+                "Bearer $token",
+                setOf(401, 403)
+            )
+            when (outcome) {
+                Outcome.Rejected -> return setStatus(site, REJECTED)
+                Outcome.Unreachable -> setStatus(site, "Can't reach ${site.title}")
+                Outcome.Ok -> {
+                    val root = response as? org.json.JSONObject ?: org.json.JSONObject()
+                    val rawItems = DonationParse.items(root)
+                    val items = rawItems.mapNotNull { DonationParse.parse(it, Shape.webhook) }
+                    val nextCursor = root.optString("next_cursor", cursor).ifEmpty { cursor }
+                    val added = ingest(site, items, live = !catchingUp)
+                    Prefs.put(cursorKey, nextCursor)
+                    cursor = nextCursor
+                    if (rawItems.size < 100) {
+                        catchingUp = false
+                        Prefs.put(initializedKey, "true")
+                    }
+                    if (added > 0) applog("goal", "${site.id} webhook: ${items.size} events, $added new")
+                    setStatus(site, connectedText(site))
+                    if (rawItems.size >= 100) continue
+                }
+            }
+            delay(10_000)
         }
     }
 

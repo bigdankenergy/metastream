@@ -26,36 +26,20 @@ import com.saeedkolivand.metastream.goal.Site
 fun DonationSourcesPage() {
     Section(
         "Donation sources",
-        "Donations are counted toward the goal once, from the site's own report, and announced once. Ones found later in a " +
-            "site's history count but aren't announced."
+        "Connect Cash App, PayPal and Zelle event senders through the authenticated Cloudflare webhook. Initial events are " +
+            "imported without alerts; new events count toward the goal and are announced once."
     ) {
-        for (site in Site.entries) {
+        for (site in Site.sources) {
             Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(site.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 DonationHub.status[site]?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Secondary, fontSize = 13.sp) }
                 SecretField(site.keyLabel, DonationHub.key(site), site.help) { DonationHub.setKey(site, it) }
-                when (site) {
-                    Site.Donofa -> SecretField(
-                        "Widget link (alerts)",
-                        DonationHub.donofaWidget(),
-                        "Paste a Donofa widget or widget-group link. Donofa then sends its alerts here (one at a time, like in " +
-                            "OBS); real donations still count through your API key.",
-                        DonationHub::setDonofaWidget
-                    )
-                    Site.Reymit -> SecretField(
-                        "Overlay link (test alerts)",
-                        DonationHub.reymitOverlay(),
-                        "Paste the Reymit overlay link. Reymit's test button only reaches the overlay; tests play the alert and never count.",
-                        DonationHub::setReymitOverlay
-                    )
-                    else -> Unit
-                }
             }
         }
     }
 }
 
-/** A hidden key field, its help and Save (iOS SiteKeyRow); an empty save removes the key. */
+/** A protected token field, its help and Save; an empty save removes the token. */
 @Composable
 private fun SecretField(label: String, saved: String, help: String, onSave: (String) -> Unit) {
     var text by remember(saved) { mutableStateOf(saved) }
