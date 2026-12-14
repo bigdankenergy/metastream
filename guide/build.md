@@ -100,6 +100,8 @@ Ko-fi posts its standard `application/x-www-form-urlencoded` webhook containing 
 shop/commission/test events. A test donation should receive HTTP 200 but is not recorded; a new paid event returns
 HTTP 201, and a duplicate returns HTTP 200. An unauthenticated GET to the endpoint should return HTTP 401 when
 configured; HTTP 404 means the Worker/route is not deployed at that hostname.
+
+
 Put the `IPA_PASSWORD` value in `signing/ipa-password.txt` too (gitignored); the install commands below read it.
 Install the tools once (on Windows, run these in Git Bash, which ships `openssl`):
 
