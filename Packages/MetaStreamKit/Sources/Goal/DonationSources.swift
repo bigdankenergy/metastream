@@ -34,7 +34,7 @@ public final class DonationHub {
     public enum Site: String, CaseIterable, Sendable {
         case cashapp, paypal, streamelements, zelle, kofi, donofa, reymit, donito
 
-        public static var allCases: [Site] { [.kofi, .streamelements] }
+        public static var allCases: [Site] { [.kofi, .streamelements, .zelle] }
 
         public var title: String {
             switch self {

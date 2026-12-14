@@ -49,7 +49,7 @@ public final class SpotifyNowPlaying {
     public var status = ""
 
     // ponytail: public PKCE client id (no secret exists), so it lives in code rather than a CI secret.
-    public static let clientID = "b8b8964ddeab49809d9f9ae1cf9b468e"
+    public static let clientID = "dac2be1b2d6e430c83aed55afe504bf7"
     private let store = KeychainTokenStore()
     private let auth = AuthPresenter()
     private var users = 0

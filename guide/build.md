@@ -71,21 +71,20 @@ and on Android the glasses stay off until you turn them on in Settings.
 | `P12_BASE64`, `P12_PASSWORD` | `base64 -w0 cert.p12`, and its export password (iOS step 1) | iOS |
 | `PROVISIONING_PROFILE_BASE64` | `base64 -w0 profile.mobileprovision` (iOS step 1) | iOS |
 
-The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`). OAuth currently uses the live Worker at `https://metastream-auth.iamsaeed.dev`; update `PlatformConfig.authProxy` (iOS) / `AUTH_PROXY` (Android) if you deploy the Worker elsewhere. The donation webhook sender and polling endpoints use `https://metastream.kevwebtech.workers.dev`.
-If you change either host, also update the matching donation webhook base URL in both platform `DonationHub` implementations and the endpoint help shown in donation-source settings.
+The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`). Both OAuth and donation routes use `https://metastream.kevwebtech.workers.dev`; keep `PlatformConfig.authProxy` (iOS) and `AUTH_PROXY` (Android) pointed at this Worker. Deploy the updated Worker and configure its Kick/Restream secrets before using OAuth on this hostname.
 
-### Donation sources: Ko-fi and StreamElements
+### Donation sources: Ko-fi, StreamElements, and Zelle
 
 StreamElements continues to connect with its JWT and built-in API/socket integration. Ko-fi sends donation and
-subscription events directly to the authenticated Worker webhook; Streamer.bot is not required. The Worker ignores
-Ko-fi test events and non-donation event types.
+subscription events directly to the authenticated Worker webhook; Streamer.bot is not required. Zelle events can be
+sent by an event sender such as Streamer.bot to the Worker's normalized-event endpoint.
 
 1. In `auth-proxy/`, create the D1 database if needed with `npx wrangler d1 create metastream-donations`, then put its
    ID in `d1_databases[0].database_id` in `wrangler.jsonc`.
 2. Apply pending migrations and deploy from `auth-proxy/`:
    `npx wrangler d1 migrations apply metastream-donations --remote`, then `npx wrangler deploy`.
-   Migration `0002_kofi_donations.sql` changes the table to retain Ko-fi events; legacy Cash App/PayPal/Zelle webhook
-   rows are intentionally discarded.
+   Migration `0002_kofi_donations.sql` limits the table to Ko-fi; migration `0003_kofi_zelle_donations.sql` adds Zelle.
+   Legacy Cash App/PayPal webhook rows are intentionally discarded.
 3. In Ko-fi, open **Settings → API → Webhooks**, add this webhook URL:
    `https://metastream.kevwebtech.workers.dev/donations/kofi`. Copy Ko-fi's verification token.
 4. Store that exact verification token as the Worker secret by running
@@ -94,12 +93,19 @@ Ko-fi test events and non-donation event types.
 5. In MetaStream, open **Settings → Donation sources → Ko-fi** and save the same verification token. The apps poll
    the Worker's authenticated feed; on first connection, existing events are imported without alerts, then new
    donations/subscriptions are counted and announced once.
+6. For Zelle, create a secret token for the event sender, then set it as a Worker secret with
+   `npx wrangler secret put ZELLE_WEBHOOK_TOKEN`. Save that same token in **Settings → Donation sources → Zelle**.
+   Configure the sender to POST to `https://metastream.kevwebtech.workers.dev/donations/zelle` with
+   `Authorization: Bearer <token>` and a JSON body containing `id`, `amount`, `currency`, `name`, `message`,
+   `created_at` (ISO 8601), and an optional successful `status` (`paid`, `completed`, `succeeded`, or `success`).
+   Amount must be positive, and `currency` must be a three-letter currency code. Zelle itself does not send this
+   webhook; the sender must receive/observe the payment event and forward it.
 
 Ko-fi posts its standard `application/x-www-form-urlencoded` webhook containing a JSON `data` field. The Worker checks
 `verification_token`, deduplicates by Ko-fi `message_id`, stores accepted events in D1 for up to 90 days, and ignores
-shop/commission/test events. A test donation should receive HTTP 200 but is not recorded; a new paid event returns
-HTTP 201, and a duplicate returns HTTP 200. An unauthenticated GET to the endpoint should return HTTP 401 when
-configured; HTTP 404 means the Worker/route is not deployed at that hostname.
+shop/commission/test events. A test donation should receive HTTP 200 but is not recorded; a new event returns HTTP 201,
+and a duplicate returns HTTP 200. An unauthenticated GET to either webhook feed should return HTTP 401 when its secret
+is configured; HTTP 404 means the Worker/route is not deployed at that hostname.
 
 
 Put the `IPA_PASSWORD` value in `signing/ipa-password.txt` too (gitignored); the install commands below read it.
@@ -177,19 +183,29 @@ release builds fall back to the debug key.
 
 ### 2. Build locally (optional)
 
-JDK 17 and the Android 37 SDK platform. Put the client IDs in `android/local.properties` under the same names as the
-secrets (`KICK_CLIENT_ID=...`), plus `mwdat_application_id` and `mwdat_client_token` for the glasses, then:
+Install JDK 17 and the Android 37 SDK platform, and set `ANDROID_HOME` to your SDK directory. Credentials are read from
+environment variables; `local.properties` is not needed. In Git Bash, set any credentials you use before building:
 
 ```bash
+export KICK_CLIENT_ID="..."
+export TWITCH_CLIENT_ID="..."
+export RESTREAM_CLIENT_ID="..."
+export YOUTUBE_CLIENT_ID="..."
+export META_APP_ID="..."       # optional, for Meta glasses
+export CLIENT_TOKEN="..."      # optional, for Meta glasses
 cd android
 ./gradlew assembleDebug                          # app/build/outputs/apk/debug/app-<abi>-debug.apk (arm64-v8a for phones, x86_64 for the emulator)
 ./gradlew installDebug                           # straight onto the connected phone
 ```
 
+For platforms you want to connect, use their client IDs as environment variables. CI builds receive them from GitHub
+repository secrets; local builds without credentials still work, but those platform connections remain unavailable.
+
 ## Security notes
 
-- The `signing/` folder (certificate, profile, client-ID files, artifact password) and `android/local.properties`
-  are gitignored. Never commit them.
+- `android/local.properties` may be created by Android Studio for its SDK path, but is not needed for credentials.
+  Keep credentials in environment variables or GitHub secrets, never source control.
+- The `signing/` folder (certificate, profile, client-ID files, artifact password) is gitignored. Never commit it.
 - Build artifacts are encrypted because anyone with a GitHub account can download public-repo artifacts, and both
   the IPA and the APK embed OAuth client secrets. Development-signed IPAs only install on the UDIDs in the profile;
   APKs install anywhere, so keep the decrypted file to yourself.

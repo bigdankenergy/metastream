@@ -148,7 +148,7 @@ fun StreamManager() {
             }
             when {
                 !a.hasApp -> Note(
-                    "This build has no ${a.label} client ID. Add ${a.missingSecrets} (local.properties or the repo secrets) and rebuild."
+                    "This build has no ${a.label} client ID. Set ${a.missingSecrets} as environment variables before building, or configure the repo secrets and rebuild."
                 )
                 !a.connected -> ConnectSection(a)
                 else -> {

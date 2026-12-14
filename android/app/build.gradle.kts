@@ -44,8 +44,8 @@ android {
         versionName = "1.0.$run"
 
         // Meta DAT credentials; empty is fine with Developer Mode on.
-        manifestPlaceholders["mwdat_application_id"] = localProperty("mwdat_application_id")
-        manifestPlaceholders["mwdat_client_token"] = localProperty("mwdat_client_token")
+        manifestPlaceholders["mwdat_application_id"] = credential("META_APP_ID")
+        manifestPlaceholders["mwdat_client_token"] = credential("CLIENT_TOKEN")
         // Empty disables Sentry: keeps forks' crashes out of our project.
         manifestPlaceholders["sentry_dsn"] = credential("SENTRY_DSN")
         // Match the reversed client-ID scheme used by PlatformConfig.GOOGLE_REDIRECT.

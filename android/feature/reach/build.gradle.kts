@@ -6,9 +6,8 @@ android {
     buildFeatures { buildConfig = true }
     defaultConfig {
         // Instagram's source_application for story sharing: the Meta Wearables app's ID (public, not a secret).
-        // The META_APP_ID secret (env, as on iOS) or local.properties; falls back to the local mwdat_application_id.
-        val metaAppId = credential("META_APP_ID").ifEmpty { localProperty("mwdat_application_id") }
-        buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")
+        // The META_APP_ID environment variable (GitHub Actions secret in CI).
+        buildConfigField("String", "META_APP_ID", "\"${credential("META_APP_ID")}\"")
     }
 }
 

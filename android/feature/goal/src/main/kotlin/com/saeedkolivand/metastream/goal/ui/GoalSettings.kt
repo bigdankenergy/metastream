@@ -27,7 +27,6 @@ import com.saeedkolivand.metastream.core.model.ChatEvent
 import com.saeedkolivand.metastream.core.model.Kind
 import com.saeedkolivand.metastream.core.model.Money
 import com.saeedkolivand.metastream.core.ui.ActionRow
-import com.saeedkolivand.metastream.core.ui.Choice
 import com.saeedkolivand.metastream.core.ui.NavRow
 import com.saeedkolivand.metastream.core.ui.Orange
 import com.saeedkolivand.metastream.core.ui.PrefField
@@ -47,42 +46,44 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
 
-private val CURRENCIES = listOf("IRT" to "Toman", "EUR" to "Euro", "USD" to "US dollar")
-
 /** iOS GoalSettingsView: the goal, status, manual and test donations; rates and the donation list are one level down. */
 @Composable
 fun GoalPage(openRates: () -> Unit, openRecent: () -> Unit) {
     val c = GoalStore.config
-    var title by remember { mutableStateOf(c.title) }
-    var target by remember { mutableStateOf(c.target.toPlainString()) }
-    var start by remember { mutableStateOf(c.start.toPlainString()) }
-    var currency by remember { mutableStateOf(c.currency) }
+    var title by remember(c) { mutableStateOf(c.title) }
+    var target by remember(c) { mutableStateOf(c.target.toPlainString()) }
+    var start by remember(c) { mutableStateOf(c.start.toPlainString()) }
     val t = Money.parse(target)
     val s = Money.parse(start)
     Section(
         "Goal",
-        "Donations are counted in the goal's currency when they arrive and keep that value. Another currency starts a new goal; " +
-            "reset clears the list."
+        "The goal target and starting amount are in US dollars. Donations in other currencies are converted to USD. Reset clears the list."
     ) {
-        TextRow("Title", title, { title = it })
-        TextRow("Target", target, { target = it }, keyboard = KeyboardType.Decimal)
-        TextRow("Already raised", start, { start = it }, keyboard = KeyboardType.Decimal)
-        Choice("Currency", CURRENCIES, currency) { currency = it }
-        if (currency == c.currency) {
-            ActionRow("Save", t != null && s != null) { GoalStore.update(title, t!!, s!!) }
+        if (GoalStore.currencyMigrationPending) {
+            Text(
+                "Converting your saved goal and donations to USD. Editing is unavailable until the required exchange rate is available.",
+                color = Secondary
+            )
         } else {
-            ActionRow("Start a new goal in ${CURRENCIES.toMap()[currency]}", t != null && s != null, destructive = true) {
-                GoalStore.reset(title, t!!, currency, s!!)
+            TextRow("Title", title, { title = it })
+            TextRow("Target (USD)", target, { target = it }, keyboard = KeyboardType.Decimal)
+            TextRow("Already raised (USD)", start, { start = it }, keyboard = KeyboardType.Decimal)
+            ActionRow("Save", t != null && s != null) { GoalStore.update(title, t!!, s!!) }
+            ActionRow("Reset goal", destructive = true) {
+                GoalStore.reset(title, t ?: c.target, s ?: BigDecimal.ZERO)
             }
-        }
-        ActionRow("Reset goal", destructive = true) {
-            GoalStore.reset(title, t ?: c.target, c.currency, s ?: BigDecimal.ZERO)
-            currency = GoalStore.config.currency
         }
     }
     Section("Status") {
-        ValueRow("Raised", "${GoalStore.money(GoalStore.total)} / ${GoalStore.money(c.target)} (${(GoalStore.progress * 100).toInt()}%)")
-        if (GoalStore.pendingCount > 0) ValueRow("Waiting for a rate", "${GoalStore.pendingCount}")
+        if (GoalStore.currencyMigrationPending) {
+            Text("Waiting for exchange rates before showing the converted total.", color = Secondary)
+        } else {
+            ValueRow(
+                "Raised",
+                "${GoalStore.money(GoalStore.total)} / ${GoalStore.money(c.target)} (${(GoalStore.progress * 100).toInt()}%)"
+            )
+            if (GoalStore.pendingCount > 0) ValueRow("Waiting for a rate", "${GoalStore.pendingCount}")
+        }
     }
     AddAndTest()
     Section(null, "Exchange rates, what subs and Bits are worth, and the donation list.") {
@@ -94,34 +95,29 @@ fun GoalPage(openRates: () -> Unit, openRecent: () -> Unit) {
 @Composable
 private fun AddAndTest() {
     var amount by remember { mutableStateOf("") }
-    var cur by remember { mutableStateOf("EUR") }
     var note by remember { mutableStateOf("") }
-    Section("Add amount", "Cash or a bank transfer. A negative amount corrects a mistake.") {
-        TextRow("Amount", amount, { amount = it }, keyboard = KeyboardType.Text)
-        Choice("Currency", CURRENCIES, cur) { cur = it }
+    Section("Add amount", "Cash or a bank transfer in US dollars. A negative amount corrects a mistake.") {
+        TextRow("Amount (USD)", amount, { amount = it }, keyboard = KeyboardType.Text)
         TextRow("Note", note, { note = it })
         val d = Money.parse(amount)
-        ActionRow("Add", d != null && d.signum() != 0) {
-            GoalStore.addManual(Money(d!!, cur), note)
+        ActionRow("Add", d != null && d.signum() != 0 && !GoalStore.currencyMigrationPending) {
+            GoalStore.addManual(Money(d!!, "USD"), note)
             amount = ""
             note = ""
         }
     }
     var test by remember { mutableStateOf("10") }
-    var testCur by remember { mutableStateOf("EUR") }
-    Section("Test donation", "Moves the bar for 10 seconds and shows the alert. Bits sends 100 Bits. Not counted.") {
-        TextRow("Amount", test, { test = it }, keyboard = KeyboardType.Decimal)
-        Choice("Currency", CURRENCIES + ("BITS" to "Bits"), testCur) { testCur = it }
-        ActionRow("Send test donation") {
-            if (testCur == "BITS") {
-                ChatFeed.onChat(ChatEvent("test-donation", "Test", "Test donation", kind = Kind.Cheer, count = 100))
-                GoalStore.test(Money(BigDecimal(100) * DonationPrices.price("bit"), "USD"))
-            } else {
-                Money.parse(test)?.takeIf { it.signum() > 0 }?.let { Money(it, testCur) }?.let { m ->
-                    GoalStore.test(m)
-                    ChatFeed.onChat(ChatEvent("test-donation", "Test", "Test donation", kind = Kind.Tip, money = m))
-                }
+    Section("Test donation", "Moves the bar for 10 seconds and shows the alert. Neither test is counted.") {
+        TextRow("Amount (USD)", test, { test = it }, keyboard = KeyboardType.Decimal)
+        ActionRow("Send USD test donation", Money.parse(test)?.signum()?.let { it > 0 } == true && !GoalStore.currencyMigrationPending) {
+            Money.parse(test)?.takeIf { it.signum() > 0 }?.let { Money(it, "USD") }?.let { m ->
+                GoalStore.test(m)
+                ChatFeed.onChat(ChatEvent("test-donation", "Test", "Test donation", kind = Kind.Tip, money = m))
             }
+        }
+        ActionRow("Send 100 Bits test", enabled = !GoalStore.currencyMigrationPending) {
+            ChatFeed.onChat(ChatEvent("test-donation", "Test", "Test donation", kind = Kind.Cheer, count = 100))
+            GoalStore.test(Money(BigDecimal(100) * DonationPrices.price("bit"), "USD"))
         }
     }
 }
@@ -130,7 +126,10 @@ private fun AddAndTest() {
 @Composable
 fun GoalRatesPage() {
     val scope = rememberCoroutineScope()
-    Section("Rates", "Toman from Nobitex, euro from the ECB. Your rate replaces Nobitex; empty = Nobitex.") {
+    Section(
+        "USD conversion rates",
+        "Incoming donations in other currencies are converted to USD. Toman uses Nobitex and euro uses the ECB. Your manual toman rate replaces Nobitex."
+    ) {
         ValueRow("Toman rate", Rates.tomanSource)
         ValueRow("₮ per €", Rates.tomanPerEuro?.let { Money(it, "IRT").display } ?: "No rate")
         PrefField("Your rate (₮ per €)", "goalManualTomanPerEUR", "")
@@ -174,30 +173,33 @@ private fun Badge(text: String, color: Color) = Text(
 @Composable
 fun GoalRecentPage() {
     Section(null) {
-        if (GoalStore.entries.isEmpty()) Text("None yet", color = Secondary, fontSize = 17.sp)
-        for (e in GoalStore.entries.take(50)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(e.original.display, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        val v = e.value
-                        if (v != null &&
-                            e.original.currency != GoalStore.config.currency
-                        ) {
-                            Text("= ${GoalStore.money(v)}", color = Secondary)
+        if (GoalStore.currencyMigrationPending) {
+            Text("Waiting for exchange rates before showing donation amounts in USD.", color = Secondary, fontSize = 17.sp)
+        } else {
+            if (GoalStore.entries.isEmpty()) Text("None yet", color = Secondary, fontSize = 17.sp)
+            for (e in GoalStore.entries.take(50)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                e.value?.let(GoalStore::money)
+                                    ?: if (e.state == EntryState.Pending) "Waiting for USD rate" else "USD unavailable",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (e.state == EntryState.Pending) Badge("pending", Orange)
+                            if (e.state == EntryState.Refunded) Badge("refunded", Red)
+                            if (e.state == EntryState.Test) Badge("test", SystemBlue)
+                            if (e.missed) Badge("missed", Secondary)
                         }
-                        if (e.state == EntryState.Pending) Badge("pending", Orange)
-                        if (e.state == EntryState.Refunded) Badge("refunded", Red)
-                        if (e.state == EntryState.Test) Badge("test", SystemBlue)
-                        if (e.missed) Badge("missed", Secondary)
+                        if (e.note.isNotEmpty()) Text(e.note, fontSize = 15.sp, maxLines = 2)
+                        val at = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.at))
+                        Text("${e.source.replaceFirstChar(Char::uppercase)} · $at", color = Secondary, fontSize = 13.sp)
                     }
-                    if (e.note.isNotEmpty()) Text(e.note, fontSize = 15.sp, maxLines = 2)
-                    val at = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.at))
-                    Text("${e.source.replaceFirstChar(Char::uppercase)} · $at", color = Secondary, fontSize = 13.sp)
-                }
-                // ponytail: a Remove button instead of iOS's swipe action.
-                if (e.state == EntryState.Counted || e.state == EntryState.Pending) {
-                    TextButton({ GoalStore.refund(e.id) }) { Text("Remove", color = Red) }
+                    // ponytail: a Remove button instead of iOS's swipe action.
+                    if (e.state == EntryState.Counted || e.state == EntryState.Pending) {
+                        TextButton({ GoalStore.refund(e.id) }) { Text("Remove", color = Red) }
+                    }
                 }
             }
         }

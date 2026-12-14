@@ -33,7 +33,7 @@ import org.json.JSONObject
  * one request per 5 s. The key goes over HTTPS only and only to the host it was saved for, so a changed URL can't leak it.
  */
 object DonatePage {
-    const val DEFAULT_URL = "https://donate.iamsaeed.dev"
+    const val DEFAULT_URL = "https://https://ko-fi.com/bigdankenergy"
     var status by mutableStateOf("Off: no page key")
         private set
     private var lastSent = 0L

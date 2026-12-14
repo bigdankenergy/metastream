@@ -35,6 +35,7 @@ jobs:
           RESTREAM_CLIENT_ID: ${{ secrets.RESTREAM_CLIENT_ID }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           META_APP_ID: ${{ secrets.META_APP_ID }}
+          CLIENT_TOKEN: ${{ secrets.CLIENT_TOKEN }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }} # empty = crash reporting off
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }} # uploads R8 mappings; empty = no upload
         run: |

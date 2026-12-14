@@ -18,12 +18,12 @@ import org.json.JSONObject
 
 data class Category(val id: String, val name: String)
 
-/** Client IDs (BuildConfig, from local.properties or CI env), OAuth redirects and ingest URLs in one place. */
+/** Client IDs (BuildConfig, from environment variables), OAuth redirects and ingest URLs in one place. */
 object PlatformConfig {
     const val WEB_REDIRECT = "https://bigdankenergy.github.io/metastream/oauth.html"
 
     /** auth-proxy/ Worker: holds the Kick/Restream client secrets so they never ship in the APK. */
-    const val AUTH_PROXY = "https://metastream-auth.iamsaeed.dev"
+    const val AUTH_PROXY = "https://metastream.kevwebtech.workers.dev"
 
     /** Google's iOS client redirects through its reversed client-ID scheme, not the web redirect page. */
     val GOOGLE_SCHEME: String =

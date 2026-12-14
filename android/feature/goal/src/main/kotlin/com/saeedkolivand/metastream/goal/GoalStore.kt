@@ -18,18 +18,18 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** [currency]: "IRT" (toman), "USD" or "EUR". [start]: raised before the app counted; [startedAt]: older site history doesn't count. */
+/** Goal totals are always USD. [startedAt]: older site history doesn't count. */
 data class GoalConfig(
     val title: String = "Goal",
     val target: BigDecimal = BigDecimal(500),
-    val currency: String = "EUR",
+    val currency: String = "USD",
     val start: BigDecimal = BigDecimal.ZERO,
     val startedAt: Long = System.currentTimeMillis()
 )
 
 enum class EntryState { Counted, Pending, Refunded, Test }
 
-/** One donation; [id] is "<source>:<id>", the dedupe key; [value] in the goal currency, null while pending. */
+/** One donation; [id] is "<source>:<id>", the dedupe key; [value] in USD, null while pending. */
 data class GoalEntry(
     val id: String,
     val source: String,
@@ -43,7 +43,7 @@ data class GoalEntry(
 
 /**
  * The goal and its ledger (iOS GoalStore, adr/0006). Every donation is recorded once under its key, converted into the
- * goal currency when it arrives and kept at that value. Persisted as JSON in filesDir until the streamer resets it.
+ * USD when it arrives and kept at that value. Persisted as JSON in filesDir until the streamer resets it.
  * Main thread only.
  */
 object GoalStore {
@@ -53,28 +53,44 @@ object GoalStore {
         private set
     var reached by mutableStateOf(false)
         private set
+    var currencyMigrationPending by mutableStateOf(false)
+        private set
     var onReached: () -> Unit = {}
 
     private const val MAX_ENTRIES = 1000
     private lateinit var file: File
     private lateinit var scope: CoroutineScope
+    private data class CurrencyMigration(val currency: String, val target: BigDecimal, val start: BigDecimal)
+    private var currencyMigration: CurrencyMigration? = null
 
     fun init(context: Context, scope: CoroutineScope) {
         this.scope = scope
         file = File(context.filesDir, "goal.json")
-        runCatching { load(JSONObject(file.readText())) }
-        Rates.onUpdate = ::resolvePending
         Rates.start(scope)
+        runCatching { load(JSONObject(file.readText())) }
+        Rates.onUpdate = {
+            resolveCurrencyMigration()
+            resolvePending()
+        }
+        resolveCurrencyMigration()
     }
 
     val total: BigDecimal
-        get() = entries.filter { it.state == EntryState.Counted || it.state == EntryState.Test }
-            .fold(config.start) { sum, e -> sum + (e.value ?: BigDecimal.ZERO) }
+        get() = if (currencyMigrationPending) {
+            BigDecimal.ZERO
+        } else {
+            entries.filter { it.state == EntryState.Counted || it.state == EntryState.Test }
+                .fold(config.start) { sum, e -> sum + (e.value ?: BigDecimal.ZERO) }
+        }
 
-    val progress: Double get() = if (config.target.signum() > 0) total.divide(config.target, MathContext.DECIMAL64).toDouble() else 0.0
+    val progress: Double
+        get() = if (currencyMigrationPending || config.target.signum() <= 0) {
+            0.0
+        } else {
+            total.divide(config.target, MathContext.DECIMAL64).toDouble()
+        }
 
     val pendingCount get() = entries.count { it.state == EntryState.Pending }
-
     fun knows(key: String) = entries.any { it.id == key }
 
     fun money(d: BigDecimal) = Money(d, config.currency).display
@@ -162,15 +178,42 @@ object GoalStore {
         if (any) changed()
     }
 
-    /** Title, target and start change any time; another currency starts a new goal ([reset]). */
+    private fun resolveCurrencyMigration() {
+        val migration = currencyMigration ?: return
+        val target = Rates.convert(Money(migration.target, migration.currency), "USD") ?: return
+        val start = Rates.convert(Money(migration.start, migration.currency), "USD") ?: return
+        config = config.copy(target = target, currency = "USD", start = start)
+        entries = entries.map { entry ->
+            val value = Rates.convert(entry.original, "USD")?.setScale(4, RoundingMode.HALF_UP)
+            if (value == null) {
+                if (entry.state == EntryState.Counted || entry.state == EntryState.Pending) {
+                    entry.copy(value = null, state = EntryState.Pending)
+                } else {
+                    entry.copy(value = null)
+                }
+            } else {
+                entry.copy(value = value, state = if (entry.state == EntryState.Pending) EntryState.Counted else entry.state)
+            }
+        }
+        currencyMigration = null
+        currencyMigrationPending = false
+        reached = total >= config.target
+        applog("goal", "converted saved goal and donations from ${migration.currency} to USD")
+        changed()
+    }
+
+    /** Goal target and starting amount are always USD. */
     fun update(title: String, target: BigDecimal, start: BigDecimal) {
+        if (currencyMigrationPending) return
         config = config.copy(title = title, target = target, start = start)
         reached = total >= target
         changed()
     }
 
-    fun reset(title: String, target: BigDecimal, currency: String, start: BigDecimal) {
-        config = GoalConfig(title, target, currency, start)
+    fun reset(title: String, target: BigDecimal, start: BigDecimal) {
+        currencyMigration = null
+        currencyMigrationPending = false
+        config = GoalConfig(title, target, "USD", start)
         entries = emptyList()
         reached = false
         applog("goal", "goal reset: $title, target ${money(target)}")
@@ -197,19 +240,39 @@ object GoalStore {
         )
         val o = JSONObject().put("title", c.title).put("target", c.target.toPlainString()).put("currency", c.currency)
             .put("start", c.start.toPlainString()).put("startedAt", c.startedAt).put("reached", reached).put("entries", list)
+        currencyMigration?.let {
+            o.put(
+                "currencyMigration",
+                JSONObject().put("currency", it.currency).put("target", it.target.toPlainString()).put("start", it.start.toPlainString())
+            )
+        }
         val tmp = File(file.path + ".tmp")
         tmp.writeText(o.toString())
         tmp.renameTo(file)
     }.onFailure { applog("goal", "goal save failed: ${it.message}") }
 
     private fun load(o: JSONObject) {
+        val currency = o.optString("currency", "EUR")
+        val target = o.optString("target").toBigDecimalOrNull() ?: BigDecimal(500)
+        val start = o.optString("start").toBigDecimalOrNull() ?: BigDecimal.ZERO
         config = GoalConfig(
             o.optString("title", "Goal"),
-            o.optString("target").toBigDecimalOrNull() ?: BigDecimal(500),
-            o.optString("currency", "EUR"),
-            o.optString("start").toBigDecimalOrNull() ?: BigDecimal.ZERO,
+            target,
+            "USD",
+            start,
             o.optLong("startedAt", System.currentTimeMillis())
         )
+        val savedMigration = o.optJSONObject("currencyMigration")
+        currencyMigration = when {
+            savedMigration != null -> CurrencyMigration(
+                savedMigration.optString("currency"),
+                savedMigration.optString("target").toBigDecimalOrNull() ?: target,
+                savedMigration.optString("start").toBigDecimalOrNull() ?: start
+            )
+            currency != "USD" -> CurrencyMigration(currency, target, start)
+            else -> null
+        }
+        currencyMigrationPending = currencyMigration != null
         reached = o.optBoolean("reached")
         val a = o.optJSONArray("entries") ?: JSONArray()
         entries = (0 until a.length()).mapNotNull { i ->
@@ -230,7 +293,7 @@ object GoalStore {
 }
 
 /** Donation sources record their own tips under their own ids, and test alerts never count. */
-private val SELF_RECORDING = setOf("test-donation", "test", "kofi", "streamelements")
+private val SELF_RECORDING = setOf("test-donation", "test", "kofi", "streamelements", "zelle")
 
 /** Every money event from chat (tips, Bits, KICKs, subs) counts toward the goal once. */
 fun countDonation(e: ChatEvent) {

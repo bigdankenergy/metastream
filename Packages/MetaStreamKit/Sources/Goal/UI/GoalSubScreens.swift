@@ -10,7 +10,7 @@ extension Rates {
     }
 }
 
-/// Settings › Goal › Rates: the exchange rates behind the goal and what subs and Bits are worth in it.
+/// Settings › Goal › Rates: foreign-currency conversion rates and what subs and Bits are worth in USD.
 public struct GoalRatesView: View {
     private let rates = Rates.shared
     @AppStorage("goalManualTomanPerEUR") private var manualRate = ""
@@ -22,8 +22,9 @@ public struct GoalRatesView: View {
                 LabeledContent("₮ per €", value: rates.tomanPerEuro.map { Money($0, "IRT").display } ?? "No rate")
                 TextField("Your rate (₮ per €)", text: $manualRate).keyboardType(.decimalPad)
                 Button("Refresh rates") { Task { await rates.refresh() } }
-            } header: { Text("Rates") } footer: {
-                Text("Toman from Nobitex, euro from the ECB. Your rate replaces Nobitex; empty = Nobitex.")
+            } header: { Text("USD conversion rates") } footer: {
+                Text("Incoming donations in other currencies are converted to USD. "
+                     + "Toman uses Nobitex and euro uses the ECB. Your manual toman rate replaces Nobitex.")
             }
             Section {
                 ForEach([("kickSub", "Kick sub"), ("twitchTier1", "Twitch Tier 1 / Prime"), ("twitchTier2", "Twitch Tier 2"),
@@ -64,25 +65,28 @@ public struct GoalRecentView: View {
     public var body: some View {
         Form {
             Section {
-                if goal.entries.isEmpty { Text("None yet").foregroundStyle(.secondary) }
-                ForEach(goal.entries.prefix(50)) { e in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(e.original.display).font(.body.weight(.semibold))
-                            if let val = e.value, e.original.inToman.currency != goal.config.currency {
-                                Text("= \(money(val))").foregroundStyle(.secondary)
+                if goal.currencyMigrationPending {
+                    Text("Waiting for exchange rates before showing donation amounts in USD.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    if goal.entries.isEmpty { Text("None yet").foregroundStyle(.secondary) }
+                    ForEach(goal.entries.prefix(50)) { e in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(e.value.map(money) ?? (e.state == .pending ? "Waiting for USD rate" : "USD unavailable"))
+                                    .font(.body.weight(.semibold))
+                                Spacer()
+                                badges(e)
                             }
-                            Spacer()
-                            badges(e)
+                            // who, what (sub, KICKs, bits...) and their message
+                            if !e.note.isEmpty { Text(e.note).font(.subheadline).lineLimit(2) }
+                            Text("\(e.source.capitalized) · \(e.at.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
-                        // who, what (sub, KICKs, bits...) and their message
-                        if !e.note.isEmpty { Text(e.note).font(.subheadline).lineLimit(2) }
-                        Text("\(e.source.capitalized) · \(e.at.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    .swipeActions {   // a test that counted, a mistake: out of the total, kept in the list as refunded
-                        if e.state == .counted || e.state == .pending {
-                            Button("Remove", role: .destructive) { goal.refund(e.id) }
+                        .swipeActions {   // a test that counted, a mistake: out of the total, kept in the list as refunded
+                            if e.state == .counted || e.state == .pending {
+                                Button("Remove", role: .destructive) { goal.refund(e.id) }
+                            }
                         }
                     }
                 }

@@ -1,6 +1,6 @@
 // Deploy: npx wrangler deploy (from this folder). Set OAuth and donation tokens with `wrangler secret put`:
 //   npx wrangler secret put KICK_CLIENT_ID / KICK_CLIENT_SECRET / RESTREAM_CLIENT_ID / RESTREAM_CLIENT_SECRET
-//   npx wrangler secret put KOFI_WEBHOOK_TOKEN
+//   npx wrangler secret put KOFI_WEBHOOK_TOKEN / ZELLE_WEBHOOK_TOKEN
 {
 	"name": "metastream",
 	"main": "index.js",

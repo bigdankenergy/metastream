@@ -37,7 +37,11 @@ enum class Site(val title: String, val keyLabel: String, val help: String) {
         "JWT token",
         "Dashboard › your profile › Account › Channels › Show secrets (it resets about every two weeks)."
     ),
-    Zelle("Zelle", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/zelle with this token."),
+    Zelle(
+        "Zelle",
+        "Webhook token",
+        "Configure your event sender to POST normalized Zelle donations to https://metastream.kevwebtech.workers.dev/donations/zelle. Set ZELLE_WEBHOOK_TOKEN on the Worker and save the same token here."
+    ),
     Donofa("Donofa", "API key", "Find it in your Donofa panel under API settings."),
     Reymit("Reymit", "API token", "Find it in Reymit under Settings › Miscellaneous (متفرقه)."),
     Donito("Donito", "Overlay link", "Donito › Overlays: copy any overlay's link.");
@@ -45,7 +49,7 @@ enum class Site(val title: String, val keyLabel: String, val help: String) {
     val id get() = name.lowercase()
 
     companion object {
-        val sources = listOf(KoFi, StreamElements)
+        val sources = listOf(KoFi, StreamElements, Zelle)
     }
 }
 

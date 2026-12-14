@@ -1,5 +1,5 @@
 // The goal and its ledger (CONTEXT.md: Goal, Donation, Pending/Missed donation; adr/0006). Every donation is recorded
-// once under "<source>:<id>", converted into the goal currency when it arrives and kept at that value. Persisted as
+// once under "<source>:<id>", converted to USD when it arrives and kept at that value. Persisted as
 // JSON in Application Support, so a goal lasts across streams until the streamer resets it.
 import CoreLogging
 import CoreModel
@@ -13,11 +13,11 @@ public final class GoalStore {
     public struct Config: Codable, Equatable {
         public var title = "Goal"
         public var target: Decimal = 500
-        public var currency = "EUR"          // "IRT" (toman), "USD" or "EUR"
+        public var currency = "USD"
         public var start: Decimal = 0        // money raised before the app was counting
         public var startedAt = Date()        // donations found in a site's history from before this don't count
 
-        public init(title: String = "Goal", target: Decimal = 500, currency: String = "EUR", start: Decimal = 0,
+        public init(title: String = "Goal", target: Decimal = 500, currency: String = "USD", start: Decimal = 0,
                     startedAt: Date = Date()) {
             self.title = title
             self.target = target
@@ -31,9 +31,9 @@ public final class GoalStore {
 
     public struct Entry: Codable, Identifiable, Equatable {
         public let id: String                // "<source>:<id>", the dedupe key
-        public var source: String            // "kick", "twitch", "youtube", "kofi", "streamelements", "manual", "test"
+        public var source: String            // "kick", "twitch", "youtube", "kofi", "streamelements", "zelle", "manual", "test"
         public var original: Money
-        public var value: Decimal?           // in the goal currency; nil while pending
+        public var value: Decimal?           // in USD; nil while pending
         public var at: Date
         public var state: State
         public var missed = false            // found afterwards in a site's history: counted, never announced
@@ -55,6 +55,7 @@ public final class GoalStore {
     public private(set) var config = Config() { didSet { onChange?() } }
     public private(set) var entries: [Entry] = [] { didSet { onChange?() } }   // newest first
     public private(set) var reached = false { didSet { onChange?() } }
+    public private(set) var currencyMigrationPending = false
     /// Fires once when the total first reaches the target (the widget celebrates, read-aloud says it).
     @ObservationIgnored public var onReached: (() -> Void)?
     /// Any goal state changed (DonatePagePublisher republishes); was a sink on objectWillChange.
@@ -65,25 +66,50 @@ public final class GoalStore {
         URL.applicationSupportDirectory.appending(path: "goal.json")
     }
 
-    private struct Saved: Codable { var config: GoalStore.Config; var entries: [GoalStore.Entry]; var reached: Bool }
+    private struct CurrencyMigration: Codable {
+        var currency: String
+        var target: Decimal
+        var start: Decimal
+    }
+
+    private struct Saved: Codable {
+        var config: GoalStore.Config
+        var entries: [GoalStore.Entry]
+        var reached: Bool
+        var currencyMigration: CurrencyMigration?
+    }
+
+    private var currencyMigration: CurrencyMigration?
 
     public init() {
         if let d = try? Data(contentsOf: file), let s = try? JSONDecoder().decode(Saved.self, from: d) {
-            config = s.config; entries = s.entries.filter { $0.state != .test }; reached = s.reached
+            config = s.config
+            currencyMigration = s.currencyMigration
+                ?? (s.config.currency == "USD"
+                    ? nil
+                    : CurrencyMigration(currency: s.config.currency, target: s.config.target, start: s.config.start))
+            if currencyMigration != nil { config.currency = "USD"; currencyMigrationPending = true }
+            entries = s.entries.filter { $0.state != .test }
+            reached = s.reached
         }
-        Rates.shared.onUpdate = { [weak self] in self?.resolvePending() }
+        Rates.shared.onUpdate = { [weak self] in
+            self?.resolveCurrencyMigration()
+            self?.resolvePending()
+        }
+        resolveCurrencyMigration()
     }
 
     // MARK: totals
 
     public var total: Decimal {
+        guard !currencyMigrationPending else { return 0 }
         entries.reduce(config.start) { sum, e in
             (e.state == .counted || e.state == .test) ? sum + (e.value ?? 0) : sum
         }
     }
 
     public var progress: Double {
-        guard config.target > 0 else { return 0 }
+        guard !currencyMigrationPending, config.target > 0 else { return 0 }
         return NSDecimalNumber(decimal: total / config.target).doubleValue
     }
 
@@ -134,6 +160,34 @@ public final class GoalStore {
         }
     }
 
+    /// Converts saved data from an older goal currency exactly once, using current rates.
+    private func resolveCurrencyMigration() {
+        guard let migration = currencyMigration,
+              let target = Rates.shared.convert(Money(migration.target, migration.currency), to: "USD"),
+              let start = Rates.shared.convert(Money(migration.start, migration.currency), to: "USD") else { return }
+        config.target = target
+        config.start = start
+        config.currency = "USD"
+        entries = entries.map { entry in
+            let value = Rates.shared.convert(entry.original, to: "USD")?.rounded(4)
+            guard let value else {
+                if entry.state == .counted || entry.state == .pending {
+                    return Entry(id: entry.id, source: entry.source, original: entry.original, value: nil, at: entry.at,
+                                 state: .pending, missed: entry.missed, note: entry.note)
+                }
+                return Entry(id: entry.id, source: entry.source, original: entry.original, value: nil, at: entry.at,
+                             state: entry.state, missed: entry.missed, note: entry.note)
+            }
+            return Entry(id: entry.id, source: entry.source, original: entry.original, value: value, at: entry.at,
+                         state: entry.state == .pending ? .counted : entry.state, missed: entry.missed, note: entry.note)
+        }
+        currencyMigration = nil
+        currencyMigrationPending = false
+        reached = total >= config.target
+        applog("goal", "converted saved goal and donations from \(migration.currency) to USD")
+        changed()
+    }
+
     /// Converts donations that waited for a rate (called after every rate refresh).
     public func resolvePending() {
         var any = false
@@ -149,9 +203,9 @@ public final class GoalStore {
 
     // MARK: setting up
 
-    /// Title, target and starting amount can change at any time. A different currency starts a new goal: values
-    /// already counted are locked in the old one (adr/0006).
+    /// Goal target and starting amount are always USD.
     public func update(title: String, target: Decimal, start: Decimal) {
+        guard !currencyMigrationPending else { return }
         config.title = title
         config.target = target
         config.start = start
@@ -159,11 +213,13 @@ public final class GoalStore {
         changed()
     }
 
-    public func reset(title: String, target: Decimal, currency: String, start: Decimal) {
-        config = Config(title: title, target: target, currency: currency, start: start, startedAt: Date())
+    public func reset(title: String, target: Decimal, start: Decimal) {
+        currencyMigration = nil
+        currencyMigrationPending = false
+        config = Config(title: title, target: target, currency: "USD", start: start, startedAt: Date())
         entries = []
         reached = false
-        applog("goal", "goal reset: \(title), target \(Money(target, currency).display)")
+        applog("goal", "goal reset: \(title), target \(Money(target, "USD").display)")
         changed()
     }
 
@@ -177,7 +233,7 @@ public final class GoalStore {
     }
 
     private func save() {
-        let s = Saved(config: config, entries: entries.filter { $0.state != .test }, reached: reached)
+        let s = Saved(config: config, entries: entries.filter { $0.state != .test }, reached: reached, currencyMigration: currencyMigration)
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(s).write(to: file, options: .atomic)

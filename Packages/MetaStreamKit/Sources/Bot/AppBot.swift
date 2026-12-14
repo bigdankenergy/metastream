@@ -234,7 +234,7 @@ public final class AppBot: ObservableObject {
             return
         }
         // A donation site's tip is thanked on every platform the bot is on; test donations never.
-        if e.kind == .tip, ["kofi", "streamelements"].contains(e.origin) { thank(e, "botTplTip", to: ["kick", "twitch"]); return }
+        if e.kind == .tip, ["kofi", "streamelements", "zelle"].contains(e.origin) { thank(e, "botTplTip", to: ["kick", "twitch"]); return }
         guard e.origin == "kick" || e.origin == "twitch" else { return }
         switch e.kind {
         case .message: message(e)

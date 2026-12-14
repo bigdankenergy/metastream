@@ -46,7 +46,7 @@ data class NowPlayingTrack(
  */
 object Spotify {
     // ponytail: public PKCE client id (no secret exists), so it lives in code.
-    const val CLIENT_ID = "b8b8964ddeab49809d9f9ae1cf9b468e"
+    const val CLIENT_ID = "dac2be1b2d6e430c83aed55afe504bf7"
     private const val TOKEN_URL = "https://accounts.spotify.com/api/token"
 
     /** null while nothing plays (paused, stopped, an ad, not connected): widgets hide. */

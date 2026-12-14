@@ -246,7 +246,7 @@ private fun PageContent(p: Page, go: (Page) -> Unit) = when (p) {
  */
 private val Catalog = listOf(
     Page.Accounts to
-        "Streaming: kick twitch youtube restream login connect; Chat bots: bot; Services: spotify telegram; Donation sites: ko-fi streamelements",
+        "Streaming: kick twitch youtube restream login connect; Chat bots: bot; Services: spotify telegram; Donation sites: ko-fi streamelements zelle",
     Page.Ingest to "Ingest: rtmp srt srtla bonding url key; Encoder: bitrate codec resolution fps; Recording: record save local",
     Page.Camera to
         "Lens & zoom: lens zoom stabilization; Face cam: dual camera front pip; Looks: lut filter colour; Focus: focus exposure iso shutter white balance",
@@ -261,7 +261,7 @@ private val Catalog = listOf(
     Page.AppBot to "Viewer commands: commands; Timers: timers; Thank-yous: thanks; Scene notices: brb; kick.com session: kick web",
     Page.Bots to "Bots: nightbot bot names; Announcements: trigger words",
     Page.Goal to "Goal: goal target; Add amount: cash manual; Test donation: test; Rates: rates usd bits kicks",
-    Page.DonationSources to "Donation sites: ko-fi streamelements webhook verification token",
+    Page.DonationSources to "Donation sites: ko-fi streamelements zelle webhook verification token",
     Page.DonatePage to "Donate page: donate page key address",
     Page.Telegram to "Telegram: bot channel; Post: live post recap; Post texts: template wording text",
     Page.Spotify to "Spotify: now playing song music",

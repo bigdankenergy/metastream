@@ -81,7 +81,7 @@ fun AccountsPage(openAppBot: () -> Unit, openTelegram: () -> Unit, openSources: 
         AccountRow(Color(0xFF64D2FF), null, "Telegram", detail, icon = R.drawable.ic_send, onRow = openTelegram)
     }
     Section("Donation sites", "Keys are set on the Donation sources screen.") {
-        Site.entries.forEach { site ->
+        Site.sources.forEach { site ->
             AccountRow(Red, site.title.take(1), site.title, DonationHub.status[site] ?: "Not set up", onRow = openSources)
         }
     }

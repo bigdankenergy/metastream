@@ -54,6 +54,7 @@ const donationsEnv = {
   ...env,
   DONATIONS,
   KOFI_WEBHOOK_TOKEN: "kofi-token",
+  ZELLE_WEBHOOK_TOKEN: "zelle-token",
 };
 const donationRequest = (path, method, token, body) =>
   worker.fetch(new Request(`https://x/donations/${path}`, {
@@ -90,4 +91,29 @@ assert.equal(feed.items[0].id, "event-1");
 assert.equal(feed.next_cursor, "1");
 assert.equal((await donationRequest("kofi?after=not-a-cursor", "GET", "kofi-token")).status, 400);
 assert.equal((await donationRequest("kofi?after=0&limit=NaN", "GET", "kofi-token")).status, 400);
+
+const zelleEvent = {
+  id: "zelle-event-1",
+  amount: "8.50",
+  currency: "USD",
+  name: "Donor",
+  message: "Thanks",
+  created_at: "2026-12-13T21:00:00Z",
+  status: "completed",
+};
+const zelleRequest = (method, token, body) =>
+  worker.fetch(new Request(`https://x/donations/zelle${method === "GET" ? "?after=0" : ""}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }), donationsEnv);
+assert.equal((await zelleRequest("POST", "wrong", zelleEvent)).status, 401);
+assert.equal((await zelleRequest("POST", "zelle-token", { ...zelleEvent, amount: "0" })).status, 400);
+assert.equal((await zelleRequest("POST", "zelle-token", zelleEvent)).status, 201);
+assert.equal((await zelleRequest("POST", "zelle-token", zelleEvent)).status, 200);
+response = await zelleRequest("GET", "zelle-token");
+assert.equal(response.status, 200);
+feed = await response.json();
+assert.equal(feed.items.length, 1);
+assert.equal(feed.items[0].id, "zelle-event-1");
 console.log("ok");

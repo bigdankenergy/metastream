@@ -7,6 +7,7 @@ const UPSTREAM = {
 
 const DONATION_SOURCES = {
   kofi: "KOFI_WEBHOOK_TOKEN",
+  zelle: "ZELLE_WEBHOOK_TOKEN",
 };
 
 const json = (body, status = 200) =>
@@ -155,8 +156,8 @@ export default {
     const url = new URL(req.url);
     const [, name, tail] = url.pathname.split("/");
     if (name === "donations") {
-      if (tail !== "kofi") return new Response("not found", { status: 404 });
-      if (req.method === "POST") return kofiWebhook(req, env);
+      if (!DONATION_SOURCES[tail]) return new Response("not found", { status: 404 });
+      if (tail === "kofi" && req.method === "POST") return kofiWebhook(req, env);
       return donations(req, env, tail, url);
     }
     if (req.method !== "POST" || tail !== "token" || !UPSTREAM[name]) return new Response("not found", { status: 404 });
