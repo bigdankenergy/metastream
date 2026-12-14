@@ -71,124 +71,35 @@ and on Android the glasses stay off until you turn them on in Settings.
 | `P12_BASE64`, `P12_PASSWORD` | `base64 -w0 cert.p12`, and its export password (iOS step 1) | iOS |
 | `PROVISIONING_PROFILE_BASE64` | `base64 -w0 profile.mobileprovision` (iOS step 1) | iOS |
 
-The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`). The app configurations point to `https://metastream.kevwebtech.workers.dev`; update `PlatformConfig.authProxy` (iOS) / `AUTH_PROXY` (Android) if you deploy the Worker elsewhere.
-If you change that host, also update the donation webhook base URL in both platform `DonationHub` implementations and the endpoint help shown in donation-source settings.
+The Kick and Restream client secrets never go in the apps: deploy `auth-proxy/` as a Cloudflare Worker with those secrets (steps in `auth-proxy/wrangler.jsonc`). OAuth currently uses the live Worker at `https://metastream-auth.iamsaeed.dev`; update `PlatformConfig.authProxy` (iOS) / `AUTH_PROXY` (Android) if you deploy the Worker elsewhere. The donation webhook sender and polling endpoints use `https://metastream.kevwebtech.workers.dev`.
+If you change either host, also update the matching donation webhook base URL in both platform `DonationHub` implementations and the endpoint help shown in donation-source settings.
 
-### Donation webhook setup
+### Donation sources: Ko-fi and StreamElements
 
-Cash App, PayPal and Zelle donations use the same authenticated Cloudflare Worker. The Worker does **not** receive
-provider notifications automatically: connect each provider to a webhook-capable sender/forwarder that can send the
-normalized payload below with a Bearer token. Configure the sender to report completed/paid events only.
+StreamElements continues to connect with its JWT and built-in API/socket integration. Ko-fi sends donation and
+subscription events directly to the authenticated Worker webhook; Streamer.bot is not required. The Worker ignores
+Ko-fi test events and non-donation event types.
 
-1. In `auth-proxy/`, create a D1 database named `metastream-donations` with `npx wrangler d1 create metastream-donations`.
-   Copy its database ID into `d1_databases[0].database_id` in `wrangler.jsonc`.
-2. Apply the schema and deploy: `npx wrangler d1 migrations apply metastream-donations --remote`, then `npx wrangler deploy`.
-3. Set three different long random Worker secrets by running `npx wrangler secret put CASHAPP_WEBHOOK_TOKEN`,
-   `npx wrangler secret put PAYPAL_WEBHOOK_TOKEN`, and `npx wrangler secret put ZELLE_WEBHOOK_TOKEN` from `auth-proxy/`.
-   For each source, use that same token in its app settings and its event sender. Keep the token private.
-4. Configure each sender to POST JSON to the matching endpoint with `Authorization: Bearer <source-token>`:
+1. In `auth-proxy/`, create the D1 database if needed with `npx wrangler d1 create metastream-donations`, then put its
+   ID in `d1_databases[0].database_id` in `wrangler.jsonc`.
+2. Apply pending migrations and deploy from `auth-proxy/`:
+   `npx wrangler d1 migrations apply metastream-donations --remote`, then `npx wrangler deploy`.
+   Migration `0002_kofi_donations.sql` changes the table to retain Ko-fi events; legacy Cash App/PayPal/Zelle webhook
+   rows are intentionally discarded.
+3. In Ko-fi, open **Settings → API → Webhooks**, add this webhook URL:
+   `https://metastream.kevwebtech.workers.dev/donations/kofi`. Copy Ko-fi's verification token.
+4. Store that exact verification token as the Worker secret by running
+   `npx wrangler secret put KOFI_WEBHOOK_TOKEN` from `auth-proxy/` and pasting the token when prompted. Do not put
+   the token in source control or shared logs.
+5. In MetaStream, open **Settings → Donation sources → Ko-fi** and save the same verification token. The apps poll
+   the Worker's authenticated feed; on first connection, existing events are imported without alerts, then new
+   donations/subscriptions are counted and announced once.
 
-   | Source | Endpoint |
-   |---|---|
-   | Cash App | `https://metastream.kevwebtech.workers.dev/donations/cashapp` |
-   | PayPal | `https://metastream.kevwebtech.workers.dev/donations/paypal` |
-   | Zelle | `https://metastream.kevwebtech.workers.dev/donations/zelle` |
-
-   The normalized body requires a unique event `id`, a positive decimal `amount`, a three-letter `currency`, and an
-   ISO-8601 `created_at`; `name` and `message` are optional:
-
-   ```json
-   {"id":"provider-event-123","amount":"12.34","currency":"USD","name":"Donor","message":"Thanks!","created_at":"2026-12-13T21:00:00Z"}
-   ```
-
-Duplicate event IDs per source are accepted idempotently. Donation history is retained for 90 days. On first
-connection, apps import existing events without alerts; subsequent new events count toward the goal and are announced.
-
-#### Forwarding events with Streamer.bot
-
-Streamer.bot acts as the event sender: configure a Streamer.bot trigger for the donation provider/event you already
-receive, then add an **Execute C# Code** sub-action to that action to forward each completed donation. Create one action
-per source, set its `source` and token below, and adjust the argument aliases to match the variables exposed by your
-trigger. The event ID must be stable and unique for that provider; the Worker uses it to suppress retries/duplicates.
-
-Paste this into Streamer.bot's C# code editor. Replace `source` and `token` for each action, and adjust the argument
-names if your trigger uses different ones. Configure the trigger to fire only for completed/paid donations.
-
-```csharp
-using System;
-using System.Globalization;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
-
-public class CPHInline
-{
-    private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-
-    public bool Execute()
-    {
-        const string source = "paypal";
-        const string token = "PASTE_THE_PAYPAL_WEBHOOK_TOKEN_HERE";
-        const string defaultCurrency = "USD";
-        var status = Value("status", "paymentStatus", "payment_status").ToLowerInvariant();
-        if (status.Length > 0 && status != "paid" && status != "completed" &&
-            status != "succeeded" && status != "success")
-            return true;
-
-        var id = Value("eventId", "event_id", "id", "messageId", "msgId");
-        var amountText = Value("amount", "donationAmount", "tipAmount");
-        if (id.Length == 0 || !decimal.TryParse(amountText, NumberStyles.Number,
-                CultureInfo.InvariantCulture, out var amount) || amount <= 0)
-        {
-            CPH.LogInfo("Donation webhook skipped: map a stable event ID and positive amount from this trigger.");
-            return false;
-        }
-
-        var currency = Value("currency", "currencyCode");
-        if (currency.Length == 0) currency = defaultCurrency;
-        var created = Value("createdAt", "created_at", "timestamp", "eventTime");
-        if (!DateTimeOffset.TryParse(created, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal, out var createdAt))
-            createdAt = DateTimeOffset.UtcNow;
-
-        var payload = new
-        {
-            id,
-            amount = amount.ToString("0.####", CultureInfo.InvariantCulture),
-            currency = currency.ToUpperInvariant(),
-            name = Value("userName", "username", "name", "donor"),
-            message = Value("message", "donationMessage", "note"),
-            created_at = createdAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
-        };
-        var endpoint = "https://metastream.kevwebtech.workers.dev/donations/" + source;
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var response = Http.SendAsync(request).GetAwaiter().GetResult();
-        if (!response.IsSuccessStatusCode)
-        {
-            CPH.LogInfo("Donation webhook returned HTTP " + (int)response.StatusCode + ".");
-            return false;
-        }
-        return true;
-    }
-
-    private string Value(params string[] names)
-    {
-        foreach (var name in names)
-            if (args.TryGetValue(name, out var value) && value != null)
-                return Convert.ToString(value, CultureInfo.InvariantCulture)?.Trim() ?? "";
-        return "";
-    }
-}
-```
-
-In the app, save the same per-source token in that donation source's settings. Keep tokens out of shared Streamer.bot
-exports and logs. Test the action with a completed event and verify the Worker returns HTTP 201 (new event) or 200
-(duplicate); HTTP 401 means the token does not match that source's Worker secret. Trigger argument names vary by
-provider, so verify them in Streamer.bot's test/event arguments before enabling the action.
-
+Ko-fi posts its standard `application/x-www-form-urlencoded` webhook containing a JSON `data` field. The Worker checks
+`verification_token`, deduplicates by Ko-fi `message_id`, stores accepted events in D1 for up to 90 days, and ignores
+shop/commission/test events. A test donation should receive HTTP 200 but is not recorded; a new paid event returns
+HTTP 201, and a duplicate returns HTTP 200. An unauthenticated GET to the endpoint should return HTTP 401 when
+configured; HTTP 404 means the Worker/route is not deployed at that hostname.
 Put the `IPA_PASSWORD` value in `signing/ipa-password.txt` too (gitignored); the install commands below read it.
 Install the tools once (on Windows, run these in Git Bash, which ships `openssl`):
 

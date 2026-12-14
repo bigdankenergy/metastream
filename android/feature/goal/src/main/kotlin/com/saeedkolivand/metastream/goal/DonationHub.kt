@@ -25,6 +25,11 @@ import okhttp3.WebSocketListener
 import org.json.JSONArray
 
 enum class Site(val title: String, val keyLabel: String, val help: String) {
+    KoFi(
+        "Ko-fi",
+        "Webhook verification token",
+        "Set the Ko-fi webhook URL to https://metastream.kevwebtech.workers.dev/donations/kofi. Save Ko-fi's verification token here and as KOFI_WEBHOOK_TOKEN on the Worker."
+    ),
     CashApp("Cash App", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/cashapp with this token."),
     PayPal("PayPal", "Webhook token", "POST events to https://metastream.kevwebtech.workers.dev/donations/paypal with this token."),
     StreamElements(
@@ -40,7 +45,7 @@ enum class Site(val title: String, val keyLabel: String, val help: String) {
     val id get() = name.lowercase()
 
     companion object {
-        val sources = listOf(CashApp, PayPal, StreamElements, Zelle)
+        val sources = listOf(KoFi, StreamElements)
     }
 }
 
@@ -72,7 +77,7 @@ class Ws(request: Request) {
 }
 
 /**
- * Donation sources: Cash App, PayPal and Zelle via the authenticated Cloudflare webhook; StreamElements via its API/socket.
+ * Donation sources: Ko-fi via its verified webhook; StreamElements via its API/socket.
  * A donation is recorded in the goal BEFORE it is announced, so one reported twice is announced once. Main thread; HTTP on IO.
  */
 object DonationHub {
@@ -126,7 +131,7 @@ object DonationHub {
         if (k.isEmpty() && overlay.isEmpty()) return setStatus(site, "Not set up")
         setStatus(site, "Connecting…")
         jobs[site] = when (site) {
-            Site.CashApp, Site.PayPal, Site.Zelle -> listOf(scope.launch { pollWebhook(site, k) })
+            Site.KoFi, Site.CashApp, Site.PayPal, Site.Zelle -> listOf(scope.launch { pollWebhook(site, k) })
             Site.Donito -> listOf(scope.launch { runDonito(k) })
             Site.Donofa -> listOf(scope.launch { runDonofa(k) })
             Site.Reymit -> listOfNotNull(

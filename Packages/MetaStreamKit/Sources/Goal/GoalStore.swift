@@ -31,7 +31,7 @@ public final class GoalStore {
 
     public struct Entry: Codable, Identifiable, Equatable {
         public let id: String                // "<source>:<id>", the dedupe key
-        public var source: String            // "kick", "twitch", "youtube", "donofa", "reymit", "streamelements", "manual", "test"
+        public var source: String            // "kick", "twitch", "youtube", "kofi", "streamelements", "manual", "test"
         public var original: Money
         public var value: Decimal?           // in the goal currency; nil while pending
         public var at: Date

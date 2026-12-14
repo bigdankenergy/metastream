@@ -32,7 +32,8 @@ class Shape(
             listOf("message"),
             listOf("created_at")
         )
-        val donofa = Shape(listOf("id"), listOf("amount"), listOf("currency"), listOf("name"), listOf("message"), listOf("created_at"))
+        val streamelements = Shape(listOf("id"), listOf("amount"), listOf("currency"), listOf("name"), listOf("message"), listOf("created_at"))
+        val donofa = streamelements
         val reymit = Shape(
             listOf("id", "_id", "donate_id"),
             listOf("amount", "price", "value"),
@@ -91,7 +92,7 @@ object DonationParse {
         val flat = JSONObject().put("id", d.opt("_id")).put("status", d.opt("status")).put("created_at", d.opt("createdAt"))
             .put("name", don.optJSONObject("user")?.opt("username")).put("message", don.opt("message"))
             .put("amount", don.opt("amount")).put("currency", don.opt("currency"))
-        return parse(flat, Shape.donofa)
+        return parse(flat, Shape.streamelements)
     }
 
     /** "paid"/1 counts, "refunded"/3 is refunded, anything else is pending; a missing status counts as paid. */

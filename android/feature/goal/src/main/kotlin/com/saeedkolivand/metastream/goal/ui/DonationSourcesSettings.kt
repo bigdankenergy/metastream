@@ -26,8 +26,8 @@ import com.saeedkolivand.metastream.goal.Site
 fun DonationSourcesPage() {
     Section(
         "Donation sources",
-        "Connect Cash App, PayPal and Zelle event senders through the authenticated Cloudflare webhook. Initial events are " +
-            "imported without alerts; new events count toward the goal and are announced once."
+        "Connect Ko-fi using its webhook verification token. Initial events are imported without alerts; new events " +
+            "count toward the goal and are announced once. StreamElements connects with its JWT."
     ) {
         for (site in Site.sources) {
             Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

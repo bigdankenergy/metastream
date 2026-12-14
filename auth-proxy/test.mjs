@@ -1,4 +1,4 @@
-// node auth-proxy/test.mjs — checks OAuth proxying and authenticated donation webhook behavior.
+// node auth-proxy/test.mjs — checks OAuth proxying and Ko-fi webhook ingestion.
 import assert from "node:assert";
 import worker from "./index.js";
 
@@ -53,37 +53,41 @@ const DONATIONS = {
 const donationsEnv = {
   ...env,
   DONATIONS,
-  CASHAPP_WEBHOOK_TOKEN: "cash-token",
-  PAYPAL_WEBHOOK_TOKEN: "paypal-token",
-  ZELLE_WEBHOOK_TOKEN: "zelle-token",
+  KOFI_WEBHOOK_TOKEN: "kofi-token",
 };
 const donationRequest = (path, method, token, body) =>
   worker.fetch(new Request(`https://x/donations/${path}`, {
     method,
-    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: method === "GET"
+      ? { authorization: `Bearer ${token}` }
+      : { "content-type": "application/x-www-form-urlencoded" },
+    body: method === "POST" ? new URLSearchParams({ data: JSON.stringify(body) }) : undefined,
   }), donationsEnv);
 const event = {
-  id: "event-1",
+  verification_token: "kofi-token",
+  message_id: "event-1",
+  type: "Donation",
   amount: "12.34",
   currency: "USD",
-  name: "Donor",
+  from_name: "Donor",
   message: "Thanks",
-  created_at: "2026-12-13T21:00:00Z",
+  timestamp: "2026-12-13T21:00:00Z",
 };
 
-assert.equal((await donationRequest("cashapp", "POST", "wrong", event)).status, 401);
-assert.equal((await donationRequest("cashapp", "POST", "cash-token", { ...event, amount: "0" })).status, 400);
-assert.equal((await donationRequest("cashapp", "POST", "cash-token", { ...event, status: "pending" })).status, 400);
-assert.equal((await donationRequest("cashapp", "POST", "cash-token", event)).status, 201);
-assert.equal((await donationRequest("cashapp", "POST", "cash-token", event)).status, 200);
-assert.equal((await donationRequest("paypal", "POST", "cash-token", event)).status, 401);
-let response = await donationRequest("cashapp?after=0&limit=1", "GET", "cash-token");
+assert.equal((await donationRequest("kofi", "POST", "wrong", { ...event, verification_token: "wrong" })).status, 401);
+assert.equal((await donationRequest("kofi", "POST", "kofi-token", { ...event, amount: "0" })).status, 400);
+assert.equal((await donationRequest("kofi", "POST", "kofi-token", { ...event, type: "Shop Order" })).status, 200);
+assert.equal((await donationRequest("kofi", "POST", "kofi-token", { ...event, is_test: true })).status, 200);
+assert.equal((await donationRequest("kofi", "POST", "kofi-token", event)).status, 201);
+assert.equal((await donationRequest("kofi", "POST", "kofi-token", event)).status, 200);
+assert.equal((await donationRequest("cashapp", "POST", "kofi-token", event)).status, 404);
+assert.equal((await donationRequest("kofi?after=0&limit=1", "GET", "wrong")).status, 401);
+let response = await donationRequest("kofi?after=0&limit=1", "GET", "kofi-token");
 assert.equal(response.status, 200);
 let feed = await response.json();
 assert.equal(feed.items.length, 1);
 assert.equal(feed.items[0].id, "event-1");
 assert.equal(feed.next_cursor, "1");
-assert.equal((await donationRequest("cashapp?after=not-a-cursor", "GET", "cash-token")).status, 400);
-assert.equal((await donationRequest("cashapp?after=0&limit=NaN", "GET", "cash-token")).status, 400);
+assert.equal((await donationRequest("kofi?after=not-a-cursor", "GET", "kofi-token")).status, 400);
+assert.equal((await donationRequest("kofi?after=0&limit=NaN", "GET", "kofi-token")).status, 400);
 console.log("ok");

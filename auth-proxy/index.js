@@ -6,9 +6,7 @@ const UPSTREAM = {
 };
 
 const DONATION_SOURCES = {
-  cashapp: "CASHAPP_WEBHOOK_TOKEN",
-  paypal: "PAYPAL_WEBHOOK_TOKEN",
-  zelle: "ZELLE_WEBHOOK_TOKEN",
+  kofi: "KOFI_WEBHOOK_TOKEN",
 };
 
 const json = (body, status = 200) =>
@@ -105,11 +103,62 @@ async function donations(request, env, source, url) {
   return new Response("method not allowed", { status: 405, headers: { allow: "GET, POST" } });
 }
 
+async function kofiWebhook(request, env) {
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (length > 16_384) return json({ error: "payload too large" }, 413);
+  const text = await request.text();
+  if (text.length > 16_384) return json({ error: "payload too large" }, 413);
+
+  let payload;
+  try {
+    const form = new URLSearchParams(text);
+    payload = JSON.parse(form.get("data") ?? "");
+  } catch {
+    return json({ error: "invalid Ko-fi webhook payload" }, 400);
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return json({ error: "invalid Ko-fi webhook payload" }, 400);
+  }
+  const expected = env[DONATION_SOURCES.kofi];
+  if (!expected || !await sameSecret(String(payload.verification_token ?? ""), expected)) {
+    return json({ error: "unauthorized" }, 401);
+  }
+
+  const type = typeof payload.type === "string" ? payload.type.trim().toLowerCase() : "";
+  if (payload.is_test === true || payload.is_test === "true" || type === "test") {
+    return json({ accepted: false, ignored: true });
+  }
+  if (!["donation", "subscription"].includes(type)) {
+    return json({ accepted: false, ignored: true });
+  }
+  const event = donation({
+    id: payload.message_id,
+    amount: payload.amount,
+    currency: payload.currency,
+    name: payload.from_name,
+    message: payload.message,
+    created_at: payload.timestamp,
+  });
+  if (!event) return json({ error: "invalid Ko-fi donation event" }, 400);
+  if (!env.DONATIONS) return json({ error: "donation storage is not configured" }, 503);
+
+  const result = await env.DONATIONS.prepare(
+    `INSERT OR IGNORE INTO donations
+     (source, event_id, amount, currency, name, message, created_at, received_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind("kofi", event.id, event.amount, event.currency, event.name, event.message, event.createdAt, Date.now()).run();
+  return json({ accepted: true, duplicate: result.meta.changes === 0 }, result.meta.changes === 0 ? 200 : 201);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const [, name, tail] = url.pathname.split("/");
-    if (name === "donations") return donations(req, env, tail, url);
+    if (name === "donations") {
+      if (tail !== "kofi") return new Response("not found", { status: 404 });
+      if (req.method === "POST") return kofiWebhook(req, env);
+      return donations(req, env, tail, url);
+    }
     if (req.method !== "POST" || tail !== "token" || !UPSTREAM[name]) return new Response("not found", { status: 404 });
     const { success } = await env.LIMITER.limit({ key: req.headers.get("cf-connecting-ip") ?? "unknown" });
     if (!success) return new Response('{"error":"rate_limited"}', { status: 429, headers: { "retry-after": "60" } });

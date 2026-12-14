@@ -23,7 +23,7 @@ object PlatformConfig {
     const val WEB_REDIRECT = "https://bigdankenergy.github.io/metastream/oauth.html"
 
     /** auth-proxy/ Worker: holds the Kick/Restream client secrets so they never ship in the APK. */
-    const val AUTH_PROXY = "https://metastream.kevwebtech.workers.dev"
+    const val AUTH_PROXY = "https://metastream-auth.iamsaeed.dev"
 
     /** Google's iOS client redirects through its reversed client-ID scheme, not the web redirect page. */
     val GOOGLE_SCHEME: String =

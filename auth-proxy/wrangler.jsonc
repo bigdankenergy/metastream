@@ -1,20 +1,39 @@
 // Deploy: npx wrangler deploy (from this folder). Set OAuth and donation tokens with `wrangler secret put`:
 //   npx wrangler secret put KICK_CLIENT_ID / KICK_CLIENT_SECRET / RESTREAM_CLIENT_ID / RESTREAM_CLIENT_SECRET
-//   npx wrangler secret put CASHAPP_WEBHOOK_TOKEN / PAYPAL_WEBHOOK_TOKEN / ZELLE_WEBHOOK_TOKEN
+//   npx wrangler secret put KOFI_WEBHOOK_TOKEN
 {
-  "name": "metastream",
-  "main": "index.js",
-  "compatibility_date": "2026-10-01",
-  "d1_databases": [
-    {
-      "binding": "DONATIONS",
-      "database_name": "metastream-donations",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "triggers": { "crons": ["0 * * * *"] },
-  "workers_dev": true,
-  // Per client IP, per Cloudflare location. An app only hits this on sign-in and token refresh.
-  "ratelimits": [{ "name": "LIMITER", "namespace_id": "4401", "simple": { "limit": 10, "period": 60 } }]
+	"name": "metastream",
+	"main": "index.js",
+	"compatibility_date": "2026-10-01",
+	"d1_databases": [
+		{
+			"binding": "DONATIONS",
+			"database_name": "metastream-donations",
+			"database_id": "d600ad6b-13a2-4f12-a33c-d0ddca41ba4f",
+			"migrations_dir": "migrations"
+		},
+		{
+			"binding": "metastream_donations",
+			"database_name": "metastream-donations",
+			"database_id": "d600ad6b-13a2-4f12-a33c-d0ddca41ba4f",
+			"remote": true
+		}
+	],
+	"triggers": {
+		"crons": [
+			"0 * * * *"
+		]
+	},
+	"workers_dev": true,
+	// Per client IP, per Cloudflare location. An app only hits this on sign-in and token refresh.
+	"ratelimits": [
+		{
+			"name": "LIMITER",
+			"namespace_id": "4401",
+			"simple": {
+				"limit": 10,
+				"period": 60
+			}
+		}
+	]
 }

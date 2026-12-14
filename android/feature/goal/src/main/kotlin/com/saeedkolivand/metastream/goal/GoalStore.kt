@@ -230,7 +230,7 @@ object GoalStore {
 }
 
 /** Donation sources record their own tips under their own ids, and test alerts never count. */
-private val SELF_RECORDING = setOf("test-donation", "test", "cashapp", "paypal", "streamelements", "zelle")
+private val SELF_RECORDING = setOf("test-donation", "test", "kofi", "streamelements")
 
 /** Every money event from chat (tips, Bits, KICKs, subs) counts toward the goal once. */
 fun countDonation(e: ChatEvent) {

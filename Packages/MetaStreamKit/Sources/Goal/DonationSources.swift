@@ -1,4 +1,4 @@
-// Cash App, PayPal and Zelle donations arrive through the authenticated Cloudflare webhook; StreamElements uses its API/socket.
+// Ko-fi donations arrive through its verified Cloudflare webhook; StreamElements uses its API/socket.
 // A donation is recorded in the goal BEFORE it is announced, so one reported twice is announced once.
 import Chat
 import CoreLogging
@@ -32,12 +32,13 @@ public final class DonationHub {
     public static let shared = DonationHub()
 
     public enum Site: String, CaseIterable, Sendable {
-        case cashapp, paypal, streamelements, zelle, donofa, reymit, donito
+        case cashapp, paypal, streamelements, zelle, kofi, donofa, reymit, donito
 
-        public static var allCases: [Site] { [.cashapp, .paypal, .streamelements, .zelle] }
+        public static var allCases: [Site] { [.kofi, .streamelements] }
 
         public var title: String {
             switch self {
+            case .kofi: return "Ko-fi"
             case .cashapp: return "Cash App"
             case .paypal: return "PayPal"
             case .zelle: return "Zelle"
@@ -49,6 +50,7 @@ public final class DonationHub {
         }
         public var keyLabel: String {
             switch self {
+            case .kofi: return "Webhook verification token"
             case .cashapp, .paypal, .zelle: return "Webhook token"
             case .donito: return "Overlay link"
             case .donofa: return "API key"
@@ -58,6 +60,7 @@ public final class DonationHub {
         }
         public var help: String {
             switch self {
+            case .kofi: return "Ko-fi webhook URL: https://metastream.kevwebtech.workers.dev/donations/kofi. Save the Ko-fi verification token here and as the Worker KOFI_WEBHOOK_TOKEN secret."
             case .cashapp: return "POST normalized events to https://metastream.kevwebtech.workers.dev/donations/cashapp using the matching Bearer token."
             case .paypal: return "POST normalized events to https://metastream.kevwebtech.workers.dev/donations/paypal using the matching Bearer token."
             case .zelle: return "POST normalized events to https://metastream.kevwebtech.workers.dev/donations/zelle using the matching Bearer token."
@@ -142,7 +145,7 @@ public final class DonationHub {
         guard chat != nil else { return }
         setStatus(site, "Connecting…")
         switch site {
-        case .cashapp, .paypal, .zelle:
+        case .kofi, .cashapp, .paypal, .zelle:
             tasks[site] = Task { [weak self] in await self?.pollWebhook(site, token: k) }
         case .donito:
             liveTasks[site] = Task { [weak self] in await self?.runDonito(k) }
