@@ -4,6 +4,18 @@ import Foundation
 /// Capture orientation without the deprecated AVCaptureVideoOrientation; raw values match its (1...4).
 public enum CaptureOrientation: Int, Sendable { case portrait = 1, portraitUpsideDown = 2, landscapeRight = 3, landscapeLeft = 4 }
 
+extension CaptureOrientation {
+    /// Compensates the front-camera capture's 90° clockwise rotation relative to the rear camera.
+    public var frontCameraCorrected: CaptureOrientation {
+        switch self {
+        case .portrait: .landscapeLeft
+        case .portraitUpsideDown: .landscapeRight
+        case .landscapeRight: .portrait
+        case .landscapeLeft: .portraitUpsideDown
+        }
+    }
+}
+
 /// Manual phone-camera controls layered on AVFoundation's automatic defaults. Every mode defaults to
 /// "let the system decide" -- manual ISO/shutter/white-balance/lens-position only take effect when their
 /// owning toggle is on. Not threaded through goLive()'s `quality:` parameter like PhoneQuality, because
@@ -173,6 +185,9 @@ public enum LiveCameraControl: String, CaseIterable, Sendable {
 extension CameraSettings {
     /// Self-check for the pure conversions -- no device, no capture session.
     public static func demo() {
+        assert(CaptureOrientation.portrait.frontCameraCorrected == .landscapeLeft, "front-camera portrait correction")
+        assert(CaptureOrientation.landscapeRight.frontCameraCorrected == .portrait, "front-camera landscape correction")
+
         assert(clamped(5, min: 1, max: 3) == 3, "zoom ceilings")
         assert(clamped(0.2, min: 1, max: 3) == 1, "zoom floors")
         assert(clamped(2, min: 1, max: 3) == 2, "zoom passes through in range")

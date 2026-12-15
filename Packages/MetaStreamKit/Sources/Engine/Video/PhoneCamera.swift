@@ -103,9 +103,11 @@ extension Streamer {
             if glasses {
                 // Glasses video enters the mixer as decoded frames on track 0 (Transcoder), never as a capture
                 // device, so the only camera here is the optional front-camera overlay on track 1.
+                let screen = screenWanted
+                let orientation = screen && phoneQuality.landscape ? landscapeOrientation : .portrait
+                await setOrientation(orientation)
                 if dualCamActive { await detachOverlay() }
                 try await mixer.attachVideo(nil)
-                let screen = screenWanted
                 source = screen ? "screen" : "glasses"
                 cameraDevice = nil
                 cameraCapabilities = nil
@@ -123,9 +125,8 @@ extension Streamer {
                 // Face cam over the screen: iPad only. An iPhone stops the camera while another app is in front (adr/0003).
                 if dualWanted, !screen || UIDevice.current.userInterfaceIdiom == .pad {
                     await wireMixer()
-                    if await attachOverlayCamera(position: .front) {
+                    if await attachOverlayCamera(position: .front, orientation: orientation) {
                         try? await mixer.setFrameRate(30)
-                        await setOrientation(screen && phoneQuality.landscape ? landscapeOrientation : .portrait)   // glasses canvas is 720x1280 portrait
                         dualCamActive = true
                         await pushOverlayLayout()   // attachOverlayCamera laid it out hidden (dualCamActive was still false)
                         await syncBlurEffect()
@@ -150,6 +151,8 @@ extension Streamer {
                     phoneQuality = capped(.fromDefaults())
                     if offscreenOn, dualCamCanvas != phoneQuality.size { await setOffscreenMode(false) }
                 }
+                let orientation = isExt ? CaptureOrientation.landscapeRight : phoneQuality.landscape ? landscapeOrientation : .portrait
+                await setOrientation(orientation)
                 await wireMixer()
                 let multi = mixerIsMulti
                 // Dual camera: plain wide lens, not the virtual triple-lens device. Paired with a second camera
@@ -172,6 +175,10 @@ extension Streamer {
                 let mainMaxHeight = min(phoneQuality.height, 1080)
                 let mcFps = min(phoneQuality.fps, Self.multiFpsCap)
                 let configureMain: @Sendable (VideoDeviceUnit) throws -> Void = { unit in
+                    if !isExt {
+                        let captureOrientation = fallbackPosition == .front ? orientation.frontCameraCorrected : orientation
+                        unit.videoOrientation = .init(rawValue: captureOrientation.rawValue) ?? .portrait
+                    }
                     // UVC devices expose no stabilisation, mirroring or camera controls. ponytail: their format is
                     // left alone too -- the Osmo vanished from iPadOS (even FaceTime) until a restart, and we're
                     // testing whether forcing its activeFormat caused it. Default is often 720p; revisit if not the cause.
@@ -207,7 +214,8 @@ extension Streamer {
                     applog("stream", "dual camera: this phone cannot run two cameras at once -- overlay skipped for the phone camera")
                 }
                 if dualWanted, multi {
-                    overlayOK = await attachOverlayCamera(position: isExt ? .front : (fallbackPosition == .front ? .back : .front))
+                    overlayOK = await attachOverlayCamera(position: isExt ? .front : (fallbackPosition == .front ? .back : .front),
+                                                           orientation: orientation)
                     if overlayOK {
                         var cost = await Self.multiCamCost(mixer)
                         applog("stream", "dual camera: hardwareCost=\(String(format: "%.2f", cost))")
@@ -241,7 +249,6 @@ extension Streamer {
                 // UVC webcams can't rotate the connection, so external is always landscape; their rate is checked against
                 // the webcam's current format because an unsupported frame duration raises an ObjC exception.
                 try? await mixer.setFrameRate(Float64(isExt ? Self.externalFps(want: mcFps) : multi ? mcFps : phoneQuality.fps))
-                await setOrientation(isExt ? .landscapeRight : phoneQuality.landscape ? landscapeOrientation : .portrait)
                 applog("stream", "camera attached \(phoneQuality.height)p @\(phoneQuality.fps) landscape=\(isExt || phoneQuality.landscape) multi=\(multi) overlay=\(overlayOK)")
                 source = "phone"
                 if overlayOK {
@@ -273,7 +280,7 @@ extension Streamer {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, source == "phone", manualSource != "external", !cameraOff else { return }
             if !sessionGeometryFixed, phoneQuality.landscape != o.isLandscape { await switchTo(glasses: false) }
-            else if phoneQuality.landscape { await setOrientation(landscapeOrientation) }
+            else if phoneQuality.landscape { await switchTo(glasses: false) }
         }
     }
 
@@ -350,7 +357,7 @@ extension Streamer {
     /// Same stabilisation as the main: HaishinKit renders the canvas late by the MAIN track's capture latency but keeps
     /// only 3 overlay frames, so an unstabilised overlay under a cinematic main ran dry and stuttered (2026-11-05).
     /// Returns whether it attached.
-    public func attachOverlayCamera(position: AVCaptureDevice.Position) async -> Bool {
+    public func attachOverlayCamera(position: AVCaptureDevice.Position, orientation: CaptureOrientation) async -> Bool {
         guard let cam = CameraSettings.device(lens: "wide", position: position) else {   // plain wide -- see switchTo's wideMain
             applog("stream", "dual camera: no camera at that position", error: true)
             return false
@@ -364,6 +371,8 @@ extension Streamer {
         if !multi { await mixer.setSessionPreset(.hd1280x720) }   // single-session overlay (glasses mode) has no format picker
         do {
             try await mixer.attachVideo(cam, track: 1) { unit in
+                let captureOrientation = position == .front ? orientation.frontCameraCorrected : orientation
+                unit.videoOrientation = .init(rawValue: captureOrientation.rawValue) ?? .portrait
                 unit.isVideoMirrored = mirror
                 if multi, let device = unit.device { Streamer.applyFormat(device, maxHeight: 720, fps: fps) }
                 unit.preferredVideoStabilizationMode = mode   // after the format: support depends on it
